@@ -131,8 +131,8 @@ monitoring uses them, and the site does not mail share links), sent by the user 
 lets only that user reach the relay, and only for two minutes after the
 monitor has put the relay's addresses in a set; that user can do nothing
 else but DNS. Try it with `sudo filebunny-monitor --test-mail`;
-`--summary` sends the summary now, `--dry-run` prints instead of
-sending. Without an SMTP file it only writes to the journal
+`--summary` sends the summary now, `--dry-run` prints the mails instead
+of sending them and saves nothing, so alerts still waiting are kept. Without an SMTP file it only writes to the journal
 (`journalctl -u filebunny-monitor`). The mails count against the relay's
 own limits, not FileBunny's.
 
