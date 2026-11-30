@@ -45,7 +45,7 @@
   <p>Deleted: the share link no longer works.</p>
   <p><a href="#/">Share something new</a></p>
 {:else}
-  <p>This deletes the encrypted file right away. The share link stops working.</p>
+  <p>This deletes the file from FileBunny right away. The share link stops working.</p>
   {#each keeping as s (s.name)}
     <p class="note">
       If it was stored at {s.short}, which cannot delete files, FileBunny stops handing it out right away, but the
