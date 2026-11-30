@@ -14,7 +14,8 @@ contain none, and the upload and download numbers are daily totals.
   filebunny-monitor               the hourly run
   filebunny-monitor --summary     send the summary now
   filebunny-monitor --test-mail   send a test mail
-  filebunny-monitor --dry-run     print mails instead of sending them
+  filebunny-monitor --dry-run     print mails instead of sending them and
+                                  change nothing (state, history, pending mails)
 """
 
 import argparse
@@ -307,7 +308,7 @@ def daily_counts(cfg):
 # --- history and trends -----------------------------------------------------
 
 
-def update_history(m):
+def update_history(m, save=True):
     """One line per day (the day's last values), at most 400 days."""
     path = STATE_DIR / "history.json"
     try:
@@ -317,7 +318,8 @@ def update_history(m):
     today = dt.date.today().isoformat()
     row = {"day": today, "disk_used": m["disk_used"], "disk_total": m["disk_total"], "data_bytes": m.get("data_bytes", 0)}
     history = [h for h in history if h["day"] != today][-399:] + [row]
-    path.write_text(json.dumps(history))
+    if save:
+        path.write_text(json.dumps(history))
     return history
 
 
@@ -477,7 +479,7 @@ def main():
     check_traffic(cfg, m, state, problems)
     pending = state.setdefault("pending", [])
     check_ct(cfg, m, state, pending)
-    history = update_history(m)
+    history = update_history(m, save=not args.dry_run)
     days = disk_full_in_days(history)
     if days is not None and days < cfg["disk_alert_days"]:
         problems["disk-trend"] = f"at the current trend the disk is full in about {days:.0f} days"
@@ -505,8 +507,13 @@ def main():
         if not args.summary:
             state["summary_day"] = today
 
-    # Unsent mails are retried next hour (at most 20 kept).
-    state["pending"] = [p for p in pending[-20:] if not send(cfg, p[0], p[1], args.dry_run)]
+    # Unsent mails are retried next hour (at most 20 kept). A dry run only
+    # prints them and saves nothing, so a real alert is not lost.
+    if args.dry_run:
+        for p in pending[-20:]:
+            send(cfg, p[0], p[1], True)
+        return
+    state["pending"] = [p for p in pending[-20:] if not send(cfg, p[0], p[1], False)]
     state_path.write_text(json.dumps(state))
 
 
