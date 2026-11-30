@@ -112,8 +112,9 @@ What it does:
 With `filebunny_monitor` (on by default) the playbook installs
 `filebunny-monitor`, which a systemd timer runs every hour. It checks the
 disk, the containers (also restarts), the version and certificate the
-site serves, errors in the container logs, problems of the relay contact
-cleanup, failed systemd units, a reboot
+site serves, external storage services the backend took out of use
+(`/api/v1/storage`), errors in the container logs, problems of the relay
+contact cleanup, failed systemd units, a reboot
 that is not happening, time sync and outgoing traffic, and every 6 hours
 asks crt.sh (Certificate Transparency) for new certificates for your
 domain. It mails when a problem starts and when it ends, and every day at
