@@ -833,6 +833,26 @@ so the IPv6 result of L-02 still holds.
   to Uguu points at this server, and Uguu may block it. The health check
   then takes Uguu out of use.
 
+## External assessment of the Uguu adapter (2026-11-30)
+
+The external assessor reviewed the Uguu adapter at `35fb470` (before the
+fixes above) plus the production `/api/v1/storage` status. No critical,
+high or medium findings; the SSRF boundary, reply and reference checks,
+size checks and limits were found in order.
+
+| ID | Finding | Disposition |
+|---|---|---|
+| U-01 | Downloads through FileBunny are checked for size, not content | Same as O-1: **accepted (low)**, for every proxied service. A fix would keep the SHA-256 (new migration), check it while streaming and hold back the last bytes until it matches. The browser shows nothing before the whole message checks out, so a cut-off message is never decrypted there |
+| U-02 | Uguu cannot delete; the ciphertext stays until Uguu expires it | **Accepted**, documented (`docs/storage/uguu.md`, delete and send pages) |
+| U-03 | Health check probes (1 KiB of random bytes) stay at Uguu until it expires them | **Accepted**, documented (`docs/storage/uguu.md`) |
+| R-1–R-3 | As above | Fixed in `v0.11.0-rc.10`. Follow-up: the delete page's first line still said it deletes "the encrypted file"; it now says it deletes the file *from FileBunny*, with the Uguu note below it |
+
+Of the assessor's further recommendations, this one led to a change:
+the monitoring now mails when the backend takes an external storage
+service out of use (from `/api/v1/storage`), which shows when a service
+blocks this server. There are no automatic retries that could make an
+outage or a rate limit at the service worse.
+
 ## Scanner reconciliation (2026-11-27)
 
 | | |

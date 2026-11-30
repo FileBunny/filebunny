@@ -90,6 +90,24 @@ def check_containers(cfg, m, state, problems):
         restarts[name] = {"count": count, "started": started}
 
 
+def get_local(cfg, path):
+    """GET path from the site on this server; returns its certificate and
+    the response body. HTTP/1.0, so the body is never chunked."""
+    domain = cfg["domain"]
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3  # the site offers nothing else
+    if cfg["tls"] == "internal":
+        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
+    with socket.create_connection(("127.0.0.1", 443), timeout=10) as raw:
+        with ctx.wrap_socket(raw, server_hostname=domain) as s:
+            cert = s.getpeercert()
+            s.sendall(f"GET {path} HTTP/1.0\r\nHost: {domain}\r\n\r\n".encode())
+            response = b""
+            while chunk := s.recv(4096):
+                response += chunk
+    return cert, response.partition(b"\r\n\r\n")[2]
+
+
 def check_site(cfg, m, problems):
     """Version and certificate, as served on this server."""
     domain = cfg["domain"]
@@ -98,18 +116,8 @@ def check_site(cfg, m, problems):
     except OSError:
         expected = None
     m["release"] = expected or "none"
-    ctx = ssl.create_default_context()
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3  # the site offers nothing else
-    if cfg["tls"] == "internal":
-        ctx.check_hostname, ctx.verify_mode = False, ssl.CERT_NONE
     try:
-        with socket.create_connection(("127.0.0.1", 443), timeout=10) as raw:
-            with ctx.wrap_socket(raw, server_hostname=domain) as s:
-                cert = s.getpeercert()
-                s.sendall(f"GET /api/v1/version HTTP/1.1\r\nHost: {domain}\r\nConnection: close\r\n\r\n".encode())
-                body = b""
-                while chunk := s.recv(4096):
-                    body += chunk
+        cert, body = get_local(cfg, "/api/v1/version")
     except (OSError, ssl.SSLError) as e:
         problems["site"] = f"https://{domain} does not answer on this server ({type(e).__name__}: {e})"
         return
@@ -124,6 +132,40 @@ def check_site(cfg, m, problems):
         m["cert_days"] = days
         if days < cfg["cert_alert_days"]:
             problems["cert"] = f"the certificate expires in {days} days ({end:%Y-%m-%d}); Caddy renews from 30 days on"
+
+
+def storage_problems(body):
+    """Status of the external storage services from /api/v1/storage: a
+    summary line and a problem per service the backend took out of use
+    (failed health check, or failed transfers in a row). A service not
+    checked yet (just after a start) counts as neither."""
+    try:
+        services = json.loads(body)["storage"]
+        if not isinstance(services, list) or not all(isinstance(s, dict) for s in services):
+            raise TypeError("not a list of services")
+    except (ValueError, KeyError, TypeError):
+        return "unreadable", {"storage": "the site's external storage status (/api/v1/storage) is unreadable"}
+    states, problems = [], {}
+    for s in services:
+        name = str(s.get("name", "?"))
+        if not s.get("checked_at"):
+            states.append(f"{name} not checked yet")
+        elif s.get("available"):
+            states.append(f"{name} available")
+        else:
+            states.append(f"{name} UNAVAILABLE")
+            problems[f"storage:{name}"] = (f"external storage {name} is out of use (last check {s['checked_at']}); "
+                                           "uploads there are refused until a health check passes (every 12 hours)")
+    return ", ".join(states) or "none offered", problems
+
+
+def check_storage(cfg, m, problems):
+    try:
+        _, body = get_local(cfg, "/api/v1/storage")
+    except (OSError, ssl.SSLError):
+        return  # check_site reports a site that does not answer
+    m["storage"], found = storage_problems(body)
+    problems.update(found)
 
 
 def check_logs(cfg, m, problems):
@@ -359,6 +401,7 @@ def summary(cfg, m, history, state, problems):
     if "cert_days" in m:
         lines.append(f"Certificate: valid for {m['cert_days']} more days")
     lines.append(f"Certificate Transparency: {m.get('ct', 'not checked')}")
+    lines.append(f"External storage: {m.get('storage', 'not checked')}")
     lines.append("")
     counts = daily_counts(cfg)
     if counts is None:
@@ -427,6 +470,7 @@ def main():
     check_data(cfg, m)
     check_containers(cfg, m, state, problems)
     check_site(cfg, m, problems)
+    check_storage(cfg, m, problems)
     check_logs(cfg, m, problems)
     check_system(cfg, m, problems)
     check_mail_work(cfg, m, problems)
