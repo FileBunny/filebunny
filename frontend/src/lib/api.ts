@@ -124,6 +124,32 @@ async function proofHeader(action: PowAction, signal?: AbortSignal, onWork?: Wor
   return { 'FileBunny-PoW': await solve(c, signal, onWork) };
 }
 
+/** A 403 because the server did not accept the proof of work (abuse.go). */
+function proofRejected(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403 && err.message.startsWith('proof of work');
+}
+
+/**
+ * Runs call with a proof-of-work header. If the server rejects the proof
+ * (for example: it expired while the first chunk was encrypted, or the
+ * server restarted), it tries once more with a fresh challenge; a second
+ * rejection is passed on. The call must be safe to repeat: the server
+ * checks the proof before it reads the body.
+ */
+async function withProof<T>(
+  action: PowAction,
+  call: (proof: Record<string, string>) => Promise<T>,
+  signal?: AbortSignal,
+  onWork?: Work,
+): Promise<T> {
+  try {
+    return await call(await proofHeader(action, signal, onWork));
+  } catch (err) {
+    if (!proofRejected(err)) throw err;
+    return await call(await proofHeader(action, signal, onWork));
+  }
+}
+
 /** One request if the ciphertext fits in a chunk, a chunked upload otherwise. */
 async function send(
   ciphertext: ReadableStream<Uint8Array>,
@@ -139,13 +165,18 @@ async function send(
     const first = await chunks.next();
     // After the first chunk: encrypting it gives a running start, and a
     // challenge expires in ten minutes.
-    const proof = await proofHeader('upload', signal, onWork);
     if (first.done) {
-      const res = await request('POST', singlePath, { body: first.chunk, signal, headers: proof });
+      const res = await withProof(
+        'upload',
+        (proof) => request('POST', singlePath, { body: first.chunk, signal, headers: proof }),
+        signal,
+        onWork,
+      );
       onProgress(first.chunk.size);
       return await res.json();
     }
-    return await uploadChunked(chunks, first.chunk, chunkedPath, proof, onProgress, signal);
+    const session = await withProof('upload', (proof) => request('POST', chunkedPath, { signal, headers: proof }), signal, onWork);
+    return await uploadChunked(chunks, first.chunk, session, onProgress, signal);
   } finally {
     reader.releaseLock();
   }
@@ -154,12 +185,10 @@ async function send(
 async function uploadChunked(
   chunks: Chunker,
   first: Blob,
-  createPath: string,
-  proof: Record<string, string>,
+  res: Response,
   onProgress: Progress,
   signal?: AbortSignal,
 ): Promise<unknown> {
-  const res = await request('POST', createPath, { signal, headers: proof });
   const session: { id: string; upload_token: string; max_size: number } = await res.json();
   const path = `/api/v1/uploads/${encodeURIComponent(session.id)}`;
   const auth = { Authorization: `Bearer ${session.upload_token}` };
@@ -315,11 +344,16 @@ export async function mailAvailable(): Promise<boolean> {
  * the sender can: it needs the delete token.
  */
 export async function mailLink(id: string, deleteToken: string, email: string, onWork?: Work): Promise<void> {
-  const proof = await proofHeader('mail', undefined, onWork);
-  await request('POST', `${filePath(id)}/notify`, {
-    headers: { Authorization: `Bearer ${deleteToken}`, 'Content-Type': 'application/json', ...proof },
-    body: new Blob([JSON.stringify({ email })]),
-  });
+  await withProof(
+    'mail',
+    (proof) =>
+      request('POST', `${filePath(id)}/notify`, {
+        headers: { Authorization: `Bearer ${deleteToken}`, 'Content-Type': 'application/json', ...proof },
+        body: new Blob([JSON.stringify({ email })]),
+      }),
+    undefined,
+    onWork,
+  );
 }
 
 /** Stops (or with block false, allows again) mail to the address behind a block token. */
@@ -407,8 +441,12 @@ export async function createInbox(
 ): Promise<InboxCreated> {
   const q = new URLSearchParams({ expires: opts.expires, max_uploads: String(opts.maxUploads) });
   if (opts.storage) q.set('storage', opts.storage);
-  const proof = await proofHeader('inbox', undefined, onWork);
-  const res = await request('POST', `/api/v1/inboxes?${q}`, { body: new Blob([publicKey]), headers: proof });
+  const res = await withProof(
+    'inbox',
+    (proof) => request('POST', `/api/v1/inboxes?${q}`, { body: new Blob([publicKey]), headers: proof }),
+    undefined,
+    onWork,
+  );
   const r = (await res.json()) as {
     id: string;
     manage_token: string;

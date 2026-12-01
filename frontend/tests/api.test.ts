@@ -85,6 +85,59 @@ test('small message: one request with the limits', async () => {
   assert.ok(leadingZeroBits(new Uint8Array(createHash('sha256').update(proof).digest())) >= 4);
 });
 
+/** fakeServer, but the first n proofs of work are rejected with a 403. */
+function rejectingProofs(n: number) {
+  const srv = fakeServer();
+  const inner = globalThis.fetch;
+  let challenges = 0;
+  globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith('/api/v1/challenge?')) {
+      challenges++;
+      return inner(input, init);
+    }
+    const proof = (init?.headers as Record<string, string> | undefined)?.['FileBunny-PoW'];
+    if (proof && n > 0) {
+      n--;
+      srv.calls.push({ method: init?.method ?? 'GET', url, size: 0, proof });
+      return new Response(JSON.stringify({ error: 'proof of work missing or not valid; get a challenge' }), { status: 403 });
+    }
+    return inner(input, init);
+  };
+  return { ...srv, challenges: () => challenges };
+}
+
+test('a rejected proof of work is retried once with a fresh challenge', async () => {
+  const srv = rejectingProofs(1);
+  const up = await upload(streamOf(new Uint8Array([1, 2, 3])), limits);
+  assert.equal(up.size, 3);
+  assert.equal(srv.challenges(), 2);
+  assert.equal(srv.calls.length, 2);
+  assert.deepEqual(srv.stored(), new Uint8Array([1, 2, 3]));
+});
+
+test('a rejected proof of work for a chunked upload is retried before any chunk', async () => {
+  const srv = rejectingProofs(1);
+  const data = randomBytes(chunkSize + 10);
+  await upload(streamOf(data), limits);
+  assert.equal(srv.challenges(), 2);
+  assert.deepEqual(
+    srv.calls.slice(0, 2).map((c) => `${c.method} ${c.url.split('?')[0]}`),
+    ['POST /api/v1/uploads', 'POST /api/v1/uploads'],
+  );
+  assert.deepEqual(srv.stored(), data);
+});
+
+test('a second rejected proof of work is passed on', async () => {
+  const srv = rejectingProofs(2);
+  await assert.rejects(upload(streamOf(new Uint8Array([1])), limits), (err: unknown) => {
+    assert.ok(err instanceof ApiError);
+    assert.equal(err.status, 403);
+    return true;
+  });
+  assert.equal(srv.challenges(), 2);
+});
+
 test('large file: exact chunks, then complete', async () => {
   const srv = fakeServer();
   const data = randomBytes(2 * chunkSize + 12345);
