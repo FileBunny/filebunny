@@ -45,3 +45,6 @@ filebunny_monitor_disk_percent: 85     # alert from this disk usage on
 filebunny_monitor_disk_days: 14        # alert when the trend says full within this many days
 filebunny_monitor_cert_days: 21        # alert when the certificate expires sooner (Caddy renews from 30 days)
 filebunny_monitor_traffic_tb: 20       # the provider's monthly outgoing traffic; alert at 80% of the forecast
+# Monthly limit per relay name in the SMTP file, only for the percentage in
+# the summary (the backend enforces daily_limit), e.g. {mailjet: 6000}.
+filebunny_monitor_relay_month_limits: {}

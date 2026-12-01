@@ -223,6 +223,70 @@ def check_system(cfg, m, problems):
     m["swap_used"] = (int(mem.get("SwapTotal", 0)) - int(mem.get("SwapFree", 0))) * 1024
 
 
+def read_lines(path):
+    try:
+        return pathlib.Path(path).read_text(errors="replace").splitlines()
+    except OSError:
+        return []
+
+
+def check_updates(m):
+    """For the summary: packages upgraded in the last 24 hours (dpkg.log),
+    errors of unattended-upgrades, and whether a reboot is waiting."""
+    since = (dt.datetime.now() - dt.timedelta(hours=24)).strftime("%Y-%m-%d %H:%M:%S")
+    upgraded = []
+    for line in read_lines("/var/log/dpkg.log"):
+        part = line.split()
+        # "2026-12-01 04:31:02 upgrade <package> <old> <new>"
+        if len(part) >= 6 and part[2] == "upgrade" and f"{part[0]} {part[1]}" >= since:
+            upgraded.append(f"{part[3].split(':')[0]} {part[5]}")
+    m["upgraded"] = upgraded
+    m["upgrade_errors"] = sum(
+        1 for line in read_lines("/var/log/unattended-upgrades/unattended-upgrades.log")
+        if line[:19] >= since and " ERROR " in line)
+    flag = pathlib.Path("/run/reboot-required")
+    if flag.exists():
+        pkgs = sorted(set(read_lines("/run/reboot-required.pkgs")) - {""})
+        m["reboot_required"] = {"since": dt.datetime.fromtimestamp(flag.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
+                                "packages": pkgs}
+
+
+def check_relays(cfg, m, state):
+    """Mails per relay: the backend counts per UTC day and keeps only today
+    (mail_counts), so the monitor keeps each day's last count to add up a
+    month. Mails in the hour before midnight (UTC) after the last run of
+    the day are missed."""
+    try:
+        relays = json.loads(pathlib.Path(cfg["smtp_file"]).read_text()).get("relays", [])
+    except (OSError, ValueError):
+        return
+    db = pathlib.Path(cfg["volumes"]) / "filebunny_data/_data/filebunny.db"
+    now = dt.datetime.now(dt.timezone.utc)
+    day_number, today = int(now.timestamp()) // 86400, now.date().isoformat()
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+        counts = dict(con.execute("SELECT key, count FROM mail_counts WHERE day = ? AND key LIKE 'relay:%'",
+                                  (day_number,)).fetchall())
+        con.close()
+    except sqlite3.Error:
+        return
+    kept = state.setdefault("relay_days", {})
+    month_limits = cfg.get("relay_month_limits", {})
+    result = []
+    for relay in relays:
+        name = relay.get("name", "?")
+        days = kept.setdefault(name, {})
+        days[today] = max(days.get(today, 0), counts.get(f"relay:{name}", 0))
+        for day in [d for d in days if d < (now.date() - dt.timedelta(days=40)).isoformat()]:
+            del days[day]
+        result.append({"name": name, "today": days[today], "day_limit": relay.get("daily_limit", 0),
+                       "month": sum(n for d, n in days.items() if d.startswith(today[:8])),
+                       "month_limit": month_limits.get(name, 0)})
+    for name in [n for n in kept if n not in {r.get("name") for r in relays}]:
+        del kept[name]
+    m["relays"] = result
+
+
 def check_traffic(cfg, m, state, problems):
     iface = cfg.get("interface") or (run("ip", "-o", "route", "show", "default").split() + [""] * 5)[4]
     m["interface"] = iface
@@ -386,7 +450,14 @@ def summary(cfg, m, history, state, problems):
     lines = [f"FileBunny on {cfg['domain']}, {dt.datetime.now().astimezone():%Y-%m-%d %H:%M %Z}", ""]
     lines.append(f"Release: {m.get('version', '?')} (deployed: {m.get('release')})")
     uptime = float(pathlib.Path("/proc/uptime").read_text().split()[0])
-    lines.append(f"Uptime: {uptime / 86400:.1f} days")
+    booted = dt.datetime.now() - dt.timedelta(seconds=uptime)
+    lines.append(f"Uptime: {uptime / 86400:.1f} days (last boot {booted:%Y-%m-%d %H:%M})")
+    reboot = m.get("reboot_required")
+    lines.append(f"Reboot required: yes, since {reboot['since']} ({', '.join(reboot['packages']) or 'no package named'})"
+                 if reboot else "Reboot required: no")
+    upgraded = m.get("upgraded", [])
+    lines.append(f"Updates (24 h): {len(upgraded)} package(s) upgraded" + (f": {', '.join(upgraded)}" if upgraded else "")
+                 + (f"; {m['upgrade_errors']} error(s) in the unattended-upgrades log" if m.get("upgrade_errors") else ""))
     lines.append("")
     lines.append(f"Disk: {gib(m['disk_used'])} of {gib(m['disk_total'])} used ({m['disk_pct']:.0f}%)")
     days = disk_full_in_days(history)
@@ -422,6 +493,10 @@ def summary(cfg, m, history, state, problems):
         lines.append(f"Mail (24 h): {m.get('mail_failures', 0)} failed delivery attempt(s); relay contacts: "
                      f"{c['deleted']} deleted, {c['blocked']} blocked (unsubscribed or complained at the relay), "
                      f"{c['failed']} failed, {c['warnings']} warning(s)")
+    for r in m.get("relays", []):
+        pct = lambda n, limit: f" of {limit} ({100 * n / limit:.0f}%)" if limit else ""
+        lines.append(f"Relay {r['name']}: today {r['today']}{pct(r['today'], r['day_limit'])}, "
+                     f"this month {r['month']}{pct(r['month'], r['month_limit'])} (UTC; share links, not the monitor's own mail)")
     banned = re.search(r"Currently banned:\s*(\d+).*?Total banned:\s*(\d+)", run("fail2ban-client", "status", "sshd"), re.S)
     if banned:
         lines.append(f"fail2ban (SSH): {banned.group(1)} banned now, {banned.group(2)} since its start")
@@ -476,6 +551,8 @@ def main():
     check_logs(cfg, m, problems)
     check_system(cfg, m, problems)
     check_mail_work(cfg, m, problems)
+    check_updates(m)
+    check_relays(cfg, m, state)
     check_traffic(cfg, m, state, problems)
     pending = state.setdefault("pending", [])
     check_ct(cfg, m, state, pending)
