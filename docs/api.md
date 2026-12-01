@@ -48,7 +48,9 @@ curl -H "FileBunny-PoW: $proof" --data-binary @message.gpg https://filebunny.eu/
 ```
 
 Without a valid proof these requests get **403**. Checked after the
-parameters, before the body is read.
+parameters, before the body is read. The web client tries once more with
+a fresh challenge after such a 403 (for example when the challenge expired
+during a slow start); a second 403 is shown to the user.
 
 **Per-visitor limits** (a visitor is a daily-salted hash of the address,
 IPv6 per /64; see [architecture.md](architecture.md#abuse-limits)):
