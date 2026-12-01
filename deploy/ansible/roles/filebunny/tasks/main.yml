@@ -302,6 +302,7 @@
   ansible.builtin.copy: {src: "{{ filebunny_smtp_file }}", dest: /etc/filebunny/smtp.json, owner: "65532", group: "65532", mode: "0400"}
   when: filebunny_smtp_file | length > 0
   no_log: true
+  notify: Restart backend
 
 - name: Monitoring scripts directory
   ansible.builtin.file: {path: /usr/local/lib/filebunny-monitor, state: directory, mode: "0755"}

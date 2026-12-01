@@ -7,3 +7,12 @@
   ansible.builtin.systemd_service: {name: fail2ban, state: restarted}
 - name: Restart docker
   ansible.builtin.systemd_service: {name: docker, state: restarted}
+# The backend reads /etc/filebunny/smtp.json at start only. Skipped when no
+# release runs yet (the first deploy.sh starts it with the new file).
+- name: Restart backend
+  ansible.builtin.shell: |
+    if docker inspect filebunny-backend-1 >/dev/null 2>&1; then
+      docker restart filebunny-backend-1 >/dev/null && echo restarted
+    fi
+  register: backend_restart
+  changed_when: "'restarted' in backend_restart.stdout"
