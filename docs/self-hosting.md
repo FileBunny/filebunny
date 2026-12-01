@@ -122,7 +122,15 @@ domain. It mails when a problem starts and when it ends, and every day at
 the disk would be full at the growth of the last 14 days, the traffic
 forecast for the month against `filebunny_monitor_traffic_tb`, and the
 daily totals of uploads and downloads, failed mail deliveries and what
-the contact cleanup deleted and blocked. If the summary does not arrive,
+the contact cleanup deleted and blocked. It also lists the packages
+upgraded in the last 24 hours (`dpkg.log`) and errors of
+unattended-upgrades, the last boot, whether a reboot is waiting (and for
+which packages), and per relay the share-link mails today and this month
+(UTC) against its `daily_limit` and, if set, its entry in
+`filebunny_monitor_relay_month_limits` (e.g. `{mailjet: 6000}`). The
+backend keeps only today's count, so the monitor adds up the month from
+its hourly readings; mails after the last run before midnight UTC are
+missed. If the summary does not arrive,
 the server cannot mail.
 
 Mail goes to `filebunny_monitor_mail_to` through the relays of
