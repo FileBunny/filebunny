@@ -44,7 +44,10 @@ ok "site runs $version"
 
 if [[ -z $manifest ]]; then
 	manifest=$work/frontend-SHA256SUMS
-	curl -fsSL --max-time 30 -o "$manifest" "https://github.com/$repo/releases/download/$version/frontend-SHA256SUMS" ||
+	# GitHub's release downloads fail now and then for a moment; retry
+	# those, but a missing file (404) still fails at once.
+	curl -fsSL --max-time 30 --retry 3 --retry-delay 5 --retry-connrefused \
+		-o "$manifest" "https://github.com/$repo/releases/download/$version/frontend-SHA256SUMS" ||
 		{ echo "FAIL: no frontend-SHA256SUMS published for $version"; exit 1; }
 	if command -v gh >/dev/null; then
 		if gh attestation verify "$manifest" --repo "$repo" >/dev/null 2>&1; then
