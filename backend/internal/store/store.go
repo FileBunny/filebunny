@@ -548,8 +548,11 @@ func (s *Store) DeleteExpired(ctx context.Context, now time.Time) (int, error) {
 		}
 		n++
 	}
-	// Mail counters are only needed for the current day.
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM mail_counts WHERE day < ?`, mailDay(now)); err != nil {
+	// Mail counters are only needed for the current day, monthly ones for
+	// the current month.
+	if _, err := s.db.ExecContext(ctx,
+		`DELETE FROM mail_counts WHERE (key NOT LIKE 'month:%' AND day < ?) OR (key LIKE 'month:%' AND day < ?)`,
+		mailDay(now), mailMonth(now)); err != nil {
 		return n, err
 	}
 	if err := s.rollUpCounts(ctx, now); err != nil {

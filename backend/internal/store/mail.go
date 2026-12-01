@@ -61,6 +61,15 @@ func (s *Store) MailPepper() ([]byte, error) {
 
 func mailDay(now time.Time) int64 { return now.Unix() / 86400 }
 
+// monthPrefix marks mail_counts rows counted per month; their day is the
+// first day of that UTC month (mailMonth), so they outlive the daily rows.
+const monthPrefix = "month:"
+
+func mailMonth(now time.Time) int64 {
+	u := now.UTC()
+	return mailDay(time.Date(u.Year(), u.Month(), 1, 0, 0, 0, 0, time.UTC))
+}
+
 // ShareLink returns an available share link if token is its delete token,
 // without counting a download: only its sender may have it mailed.
 func (s *Store) ShareLink(ctx context.Context, id, token string, now time.Time) (File, error) {
@@ -120,16 +129,22 @@ func (s *Store) ClaimMail(ctx context.Context, fileID string, addressHash []byte
 }
 
 // ClaimRelay counts one mail through the named relay; false when it has
-// sent limit mails today.
-func (s *Store) ClaimRelay(ctx context.Context, name string, limit int, now time.Time) (bool, error) {
+// sent daily mails today or, with monthly above 0, monthly mails this
+// UTC calendar month.
+func (s *Store) ClaimRelay(ctx context.Context, name string, daily, monthly int, now time.Time) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback() // no-op after Commit
-	ok, err := countMail(ctx, tx, "relay:"+name, mailDay(now), limit)
+	defer tx.Rollback() // no-op after Commit; also undoes the day's count
+	ok, err := countMail(ctx, tx, "relay:"+name, mailDay(now), daily)
 	if err != nil || !ok {
 		return false, err
+	}
+	if monthly > 0 {
+		if ok, err = countMail(ctx, tx, monthPrefix+"relay:"+name, mailMonth(now), monthly); err != nil || !ok {
+			return false, err
+		}
 	}
 	return true, tx.Commit()
 }
