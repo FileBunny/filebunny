@@ -187,8 +187,18 @@
     // rest of the step: focus the step itself, its start at the top.
     if (!focus && matchMedia('(pointer: coarse)').matches) {
       const fs = document.getElementById(`step-${step}`)?.closest('fieldset');
-      fs?.focus({ preventScroll: true });
-      fs?.scrollIntoView({ block: 'start' });
+      if (!fs) return;
+      fs.focus({ preventScroll: true });
+      fs.scrollIntoView({ block: 'start' });
+      // The keyboard of the previous step closes after this and resizes the
+      // viewport (sideways it is most of the screen), which leaves the step
+      // half below the edge: align it again once, if that happens soon.
+      const vv = window.visualViewport;
+      if (vv) {
+        const again = () => fs.scrollIntoView({ block: 'start' });
+        vv.addEventListener('resize', again, { once: true });
+        setTimeout(() => vv.removeEventListener('resize', again), 1000);
+      }
       return;
     }
     const field = 'input:not([type=radio]):not([type=checkbox]), textarea, select';
