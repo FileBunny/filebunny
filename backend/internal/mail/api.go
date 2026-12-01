@@ -42,6 +42,8 @@ func (s Sender) Deliver(ctx context.Context, r Relay, m Message) error {
 	switch r.kind() {
 	case TypeMailjetAPI:
 		return s.sendMailjet(ctx, r, m)
+	case TypeMailgunAPI:
+		return s.sendMailgun(ctx, r, m)
 	default:
 		return s.Send(ctx, r, m.From, m.To, m.Bytes())
 	}
@@ -118,11 +120,14 @@ func (s Sender) sendMailjet(ctx context.Context, r Relay, m Message) error {
 	return nil
 }
 
-func (s Sender) apiBase() string {
+func (s Sender) apiBase() string { return s.base(mailjetBase) }
+
+// base is APIBase (tests) or else the relay type's fixed address.
+func (s Sender) base(fixed string) string {
 	if s.APIBase != "" {
 		return s.APIBase
 	}
-	return mailjetBase
+	return fixed
 }
 
 // Contact is a contact in the relay's account, as far as the contact

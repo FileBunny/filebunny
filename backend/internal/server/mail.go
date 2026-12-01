@@ -177,7 +177,7 @@ func (s *Server) deliver(ctx context.Context, msg mail.Message, now time.Time) e
 	start := int(m.next.Add(1) - 1)
 	for i := range m.relays {
 		relay := m.relays[(start+i)%len(m.relays)]
-		ok, err := s.store.ClaimRelay(ctx, relay.Name, relay.DailyLimit, now)
+		ok, err := s.store.ClaimRelay(ctx, relay.Name, relay.DailyLimit, relay.MonthlyLimit, now)
 		if err != nil {
 			return err
 		}

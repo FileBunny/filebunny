@@ -30,7 +30,7 @@ import (
 type Relay struct {
 	// Name identifies the relay in logs and counters; never the account.
 	Name string `json:"name"`
-	// Type is TypeSMTP (or empty) or TypeMailjetAPI.
+	// Type is TypeSMTP (or empty), TypeMailjetAPI or TypeMailgunAPI.
 	Type     string `json:"type"`
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
@@ -39,6 +39,9 @@ type Relay struct {
 	// DailyLimit is the most mails sent through this relay per UTC day;
 	// set it to the relay's own (free tier) limit.
 	DailyLimit int `json:"daily_limit"`
+	// MonthlyLimit, if set, is the most mails through this relay per UTC
+	// calendar month (for a free tier counted per month); 0 means none.
+	MonthlyLimit int `json:"monthly_limit"`
 	// ImplicitTLS connects with TLS right away, as on port 465 (always
 	// used there); otherwise STARTTLS is required.
 	ImplicitTLS bool `json:"implicit_tls"`
@@ -106,6 +109,8 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, fmt.Errorf("mail config: relay %s: name used twice", r.Name)
 		case r.DailyLimit < 1:
 			return Config{}, fmt.Errorf("mail config: relay %s: daily_limit must be at least 1", r.Name)
+		case r.MonthlyLimit < 0:
+			return Config{}, fmt.Errorf("mail config: relay %s: monthly_limit must not be negative", r.Name)
 		}
 		switch r.kind() {
 		case TypeSMTP:
@@ -125,8 +130,19 @@ func LoadConfig(path string) (Config, error) {
 			case r.Username == "" || r.Password == "":
 				return Config{}, fmt.Errorf("mail config: relay %s: an API relay needs username and password (the API key and secret)", r.Name)
 			}
+		case TypeMailgunAPI:
+			// Fixed address; username is the sending domain and goes into
+			// the URL path, so it must be a plain host name.
+			switch {
+			case r.Host != "" || r.Port != 0 || r.ImplicitTLS:
+				return Config{}, fmt.Errorf("mail config: relay %s: an API relay takes no host, port or implicit_tls", r.Name)
+			case r.DeleteContacts != nil:
+				return Config{}, fmt.Errorf("mail config: relay %s: delete_contacts is for mailjet-api only", r.Name)
+			case !ValidAddress("x@"+r.Username) || r.Password == "":
+				return Config{}, fmt.Errorf("mail config: relay %s: a mailgun-api relay needs username (the sending domain) and password (the API key)", r.Name)
+			}
 		default:
-			return Config{}, fmt.Errorf("mail config: relay %s: type must be %q or %q", r.Name, TypeSMTP, TypeMailjetAPI)
+			return Config{}, fmt.Errorf("mail config: relay %s: type must be %q, %q or %q", r.Name, TypeSMTP, TypeMailjetAPI, TypeMailgunAPI)
 		}
 		seen[r.Name] = true
 	}

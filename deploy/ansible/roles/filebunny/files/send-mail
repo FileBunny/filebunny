@@ -5,8 +5,11 @@ Reads {"relay": {...}, "message": {...}} on stdin (the relay as in the
 backend's SMTP file). TLS always, certificates verified. SMTP relays: port
 465 (or "implicit_tls") TLS from the start, otherwise STARTTLS; no plain
 SMTP. "type": "mailjet-api": Mailjet's Send API over HTTPS, with tracking
-off, as the backend sends.
+off, as the backend sends; "type": "mailgun-api" likewise through
+Mailgun's EU messages API (username = the sending domain).
 """
+
+import urllib.parse
 
 import base64
 import email.message
@@ -19,6 +22,7 @@ import urllib.error
 import urllib.request
 
 MAILJET_URL = "https://api.mailjet.com/v3.1/send"
+MAILGUN_BASE = "https://api.eu.mailgun.net/v3/"
 
 data = json.load(sys.stdin)
 relay, msg_in = data["relay"], data["message"]
@@ -65,6 +69,28 @@ if relay.get("type") == "mailjet-api":
         sys.exit(f"mailjet-api: HTTP {e.code}")
     except (OSError, ValueError, IndexError) as e:
         sys.exit(f"mailjet-api: {type(e).__name__}")
+    sys.exit(0)
+
+if relay.get("type") == "mailgun-api":
+    form = urllib.parse.urlencode({
+        "from": f"FileBunny <{msg_in['from']}>", "to": msg_in["to"], "subject": msg_in["subject"],
+        "text": msg_in["body"], "h:Auto-Submitted": "auto-generated",
+        "o:tracking": "no", "o:tracking-clicks": "no", "o:tracking-opens": "no",
+    }).encode()
+    auth = base64.b64encode(f"api:{relay['password']}".encode()).decode()
+    url = MAILGUN_BASE + urllib.parse.quote(relay["username"], safe="") + "/messages"
+    req = urllib.request.Request(url, data=form, method="POST", headers={
+        "Content-Type": "application/x-www-form-urlencoded", "Authorization": "Basic " + auth})
+    opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx), NoRedirect,
+                                         urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=60) as r:
+            if not json.load(r).get("id"):
+                sys.exit("mailgun-api: not accepted")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"mailgun-api: HTTP {e.code}")
+    except (OSError, ValueError) as e:
+        sys.exit(f"mailgun-api: {type(e).__name__}")
     sys.exit(0)
 
 port = int(relay.get("port", 587))

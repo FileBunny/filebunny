@@ -94,15 +94,47 @@ func TestClaimRelay(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
 	for i, want := range []bool{true, true, false} {
-		if ok, err := s.ClaimRelay(ctx, "one", 2, t0); err != nil || ok != want {
+		if ok, err := s.ClaimRelay(ctx, "one", 2, 0, t0); err != nil || ok != want {
 			t.Errorf("claim %d: %v, %v", i+1, ok, err)
 		}
 	}
-	if ok, _ := s.ClaimRelay(ctx, "two", 2, t0); !ok {
+	if ok, _ := s.ClaimRelay(ctx, "two", 2, 0, t0); !ok {
 		t.Error("other relay has its own count")
 	}
-	if ok, _ := s.ClaimRelay(ctx, "one", 2, t0.Add(24*time.Hour)); !ok {
+	if ok, _ := s.ClaimRelay(ctx, "one", 2, 0, t0.Add(24*time.Hour)); !ok {
 		t.Error("count did not reset the next day")
+	}
+}
+
+func TestClaimRelayMonthly(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	day := 24 * time.Hour
+	// 3 a month, 2 a day: day 1 takes 2, day 2 takes 1, then the month is full.
+	for i, c := range []struct {
+		at   time.Time
+		want bool
+	}{{t0, true}, {t0, true}, {t0.Add(day), true}, {t0.Add(day), false}, {t0.Add(2 * day), false}} {
+		if _, err := s.DeleteExpired(ctx, c.at); err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := s.ClaimRelay(ctx, "mg", 2, 3, c.at); err != nil || ok != c.want {
+			t.Errorf("claim %d: %v, %v", i+1, ok, err)
+		}
+	}
+	// A refused month does not use up the day: the day's count was rolled
+	// back (day 3 has no row, only refusals).
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM mail_counts WHERE key = 'relay:mg' AND day = ?`, mailDay(t0.Add(2*day))).Scan(&n); err != nil || n != 0 {
+		t.Errorf("day count after a refused month: %d rows, %v", n, err)
+	}
+	// The next month starts again (t0 is in October 2026).
+	next := time.Date(2026, 11, 1, 0, 30, 0, 0, time.UTC)
+	if _, err := s.DeleteExpired(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.ClaimRelay(ctx, "mg", 2, 3, next); err != nil || !ok {
+		t.Errorf("new month: %v, %v", ok, err)
 	}
 }
 
