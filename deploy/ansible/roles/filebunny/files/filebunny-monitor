@@ -281,7 +281,7 @@ def check_relays(cfg, m, state):
             del days[day]
         result.append({"name": name, "today": days[today], "day_limit": relay.get("daily_limit", 0),
                        "month": sum(n for d, n in days.items() if d.startswith(today[:8])),
-                       "month_limit": month_limits.get(name, 0)})
+                       "month_limit": relay.get("monthly_limit") or month_limits.get(name, 0)})
     for name in [n for n in kept if n not in {r.get("name") for r in relays}]:
         del kept[name]
     m["relays"] = result
@@ -409,7 +409,8 @@ def disk_full_in_days(history):
 
 def allow_relay(relay):
     """Lets filebunny-mail reach the relay for two minutes (nftables set)."""
-    host, port = (("api.mailjet.com", 443) if relay.get("type") == "mailjet-api"
+    api_hosts = {"mailjet-api": "api.mailjet.com", "mailgun-api": "api.eu.mailgun.net"}
+    host, port = ((api_hosts[relay["type"]], 443) if relay.get("type") in api_hosts
                   else (relay["host"], relay["port"]))
     for family, _, _, _, addr in socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP):
         setname = "mail_relay4" if family == socket.AF_INET else "mail_relay6"

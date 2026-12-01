@@ -126,8 +126,9 @@ the contact cleanup deleted and blocked. It also lists the packages
 upgraded in the last 24 hours (`dpkg.log`) and errors of
 unattended-upgrades, the last boot, whether a reboot is waiting (and for
 which packages), and per relay the share-link mails today and this month
-(UTC) against its `daily_limit` and, if set, its entry in
-`filebunny_monitor_relay_month_limits` (e.g. `{mailjet: 6000}`). The
+(UTC) against its `daily_limit` and its `monthly_limit` or, if that is
+not set, its entry in `filebunny_monitor_relay_month_limits` (e.g.
+`{mailjet: 6000}`). The
 backend keeps only today's count, so the monitor adds up the month from
 its hourly readings; mails after the last run before midnight UTC are
 missed. If the summary does not arrive,
@@ -298,7 +299,8 @@ FILEBUNNY_SMTP=/etc/filebunny/smtp.json docker compose up -d
   configuration and what it keeps.
 - `name`: shown in logs and used for counters (a-z, 0-9, `-`); never the
   account. `daily_limit`: the relay's own free-tier limit; FileBunny sends
-  no more than that through it per UTC day.
+  no more than that through it per UTC day. `monthly_limit` (optional):
+  the same per UTC calendar month, for plans counted per month.
 - Port 465 uses TLS from the start (or set `"implicit_tls": true`); any
   other port requires STARTTLS. Certificates are always verified; plain
   SMTP is never used.
