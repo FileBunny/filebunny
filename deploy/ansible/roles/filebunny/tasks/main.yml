@@ -298,8 +298,30 @@
 - name: SMTP directory
   ansible.builtin.file: {path: /etc/filebunny, state: directory, mode: "0755"}
   when: filebunny_smtp_file | length > 0
+# A broken smtp.json stops the backend at its next start (rc.1, 2026-12-01:
+# 7 minutes of 502). So: copy to smtp.json.new, let the running backend
+# check it (`filebunny check-mail -`, errors name a place, never a value),
+# and only then replace the working file. Without a running backend (first
+# install) or with a release before check-mail (exit 2), only the JSON
+# syntax is checked.
+- name: SMTP relays, new version next to the working one
+  ansible.builtin.copy: {src: "{{ filebunny_smtp_file }}", dest: /etc/filebunny/smtp.json.new, owner: "65532", group: "65532", mode: "0400"}
+  when: filebunny_smtp_file | length > 0
+  no_log: true
+- name: SMTP relays, check the new version
+  ansible.builtin.shell: |
+    set -u
+    if docker inspect filebunny-backend-1 >/dev/null 2>&1; then
+      docker exec -i filebunny-backend-1 /filebunny check-mail - < /etc/filebunny/smtp.json.new
+      rc=$?
+      [ "$rc" -ne 2 ] && exit "$rc"
+    fi
+    python3 -m json.tool /etc/filebunny/smtp.json.new >/dev/null 2>&1 && echo "ok: valid JSON (backend check not available)" || { echo "smtp.json: not valid JSON" >&2; exit 1; }
+  register: smtp_check
+  changed_when: false
+  when: filebunny_smtp_file | length > 0
 - name: SMTP relays, readable by the backend's user only (65532)
-  ansible.builtin.copy: {src: "{{ filebunny_smtp_file }}", dest: /etc/filebunny/smtp.json, owner: "65532", group: "65532", mode: "0400"}
+  ansible.builtin.copy: {src: /etc/filebunny/smtp.json.new, remote_src: true, dest: /etc/filebunny/smtp.json, owner: "65532", group: "65532", mode: "0400"}
   when: filebunny_smtp_file | length > 0
   no_log: true
   notify: Restart backend

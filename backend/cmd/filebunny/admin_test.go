@@ -3,6 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -116,5 +119,24 @@ func TestAdminUsage(t *testing.T) {
 		if code != 2 || !strings.Contains(errOut, "usage:") {
 			t.Errorf("%v: %d %q", args, code, errOut)
 		}
+	}
+}
+
+func TestAdminCheckMail(t *testing.T) {
+	good := `{"from":"noreply@example.org","relays":[{"name":"mg","type":"mailgun-api","username":"mg.example.org","password":"k","daily_limit":100}]}`
+	path := filepath.Join(t.TempDir(), "smtp.json")
+	if err := os.WriteFile(path, []byte(good), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := runAdmin(t, t.TempDir(), "check-mail", path)
+	if code != 0 || out != "ok: relays mg\n" {
+		t.Errorf("file: %d %q", code, out)
+	}
+
+	defer func(r io.Reader) { stdin = r }(stdin)
+	stdin = strings.NewReader(`{"from":"noreply@example.org","relays":[{"name":"mg","password":"TopSecret",}]}`)
+	code, _, errOut := runAdmin(t, t.TempDir(), "check-mail", "-")
+	if code != 1 || !strings.Contains(errOut, "line 1, column") || strings.Contains(errOut, "TopSecret") {
+		t.Errorf("stdin: %d %q", code, errOut)
 	}
 }

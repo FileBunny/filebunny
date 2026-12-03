@@ -293,6 +293,17 @@ sudo install -m 0400 -o 65532 smtp.json /etc/filebunny/smtp.json   # 65532: the 
 FILEBUNNY_SMTP=/etc/filebunny/smtp.json docker compose up -d
 ```
 
+Check a changed file before the backend restarts with it: a file that is
+not valid stops the backend at its next start. The check prints the
+relay names, or a place (line and column, or a field), never a value:
+
+```sh
+sudo docker exec -i filebunny-backend-1 /filebunny check-mail - < smtp.json
+```
+
+`deploy/ansible` does this by itself: it copies to `smtp.json.new`, checks
+it and only then replaces `smtp.json`.
+
 - `type`: `smtp` (the default) or an HTTPS API relay, for when your
   provider blocks outgoing SMTP (465/587): only port 443 is needed. Each
   API type has its own page in [`mail/`](mail/), with its `type` value,
