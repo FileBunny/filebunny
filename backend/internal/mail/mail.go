@@ -10,6 +10,7 @@
 package mail
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -21,7 +22,9 @@ import (
 	"net/smtp"
 	"net/textproto"
 	"os"
+	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -87,12 +90,28 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("mail config: %w", err)
 	}
 	defer f.Close()
+	return ParseConfig(f)
+}
+
+// ParseConfig reads and checks a configuration, as LoadConfig does for a
+// file. Errors name a place (line and column, or a field) but never a value
+// from the input: the file holds passwords and API keys.
+func ParseConfig(r io.Reader) (Config, error) {
+	data, err := io.ReadAll(io.LimitReader(r, maxConfigSize+1))
+	if err != nil {
+		return Config{}, fmt.Errorf("mail config: %w", err)
+	}
+	if len(data) > maxConfigSize {
+		return Config{}, fmt.Errorf("mail config: larger than %d KiB", maxConfigSize>>10)
+	}
 	var c Config
-	dec := json.NewDecoder(io.LimitReader(f, maxConfigSize))
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
-		// The decoder's message may quote the file; keep secrets out.
-		return Config{}, errors.New("mail config: not valid JSON in the expected shape")
+		return Config{}, decodeError(data, err)
+	}
+	if dec.More() {
+		return Config{}, errors.New("mail config: more than one JSON value in the file")
 	}
 	if len(c.Relays) == 0 {
 		return c, nil
@@ -147,6 +166,65 @@ func LoadConfig(path string) (Config, error) {
 		seen[r.Name] = true
 	}
 	return c, nil
+}
+
+// unknownField matches the decoder's message for a field that Config does
+// not have. The name is a key from the file, not a value.
+var unknownField = regexp.MustCompile(`^json: unknown field "([A-Za-z0-9_-]{1,64})"$`)
+
+// decodeError turns a decoder error into a message without input values.
+// The decoder's own messages can quote the file (a password among them).
+func decodeError(data []byte, err error) error {
+	var syn *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &syn):
+		line, col := position(data, syn.Offset)
+		return fmt.Errorf("mail config: not valid JSON at line %d, column %d", line, col)
+	case errors.As(err, &typ):
+		line, col := position(data, typ.Offset)
+		return fmt.Errorf("mail config: %s must be %s (line %d, column %d)", fieldName(typ.Field), kindName(typ.Type.Kind()), line, col)
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
+		return errors.New("mail config: empty or cut off")
+	}
+	if m := unknownField.FindStringSubmatch(err.Error()); m != nil {
+		return fmt.Errorf("mail config: unknown field %q (see docs/self-hosting.md for the fields)", m[1])
+	}
+	return errors.New("mail config: not valid JSON in the expected shape")
+}
+
+// fieldName shows a path of keys such as "relays.daily_limit".
+func fieldName(f string) string {
+	if f == "" {
+		return "the file"
+	}
+	return "field " + strconv.Quote(f)
+}
+
+// kindName says what a field holds, in words.
+func kindName(k reflect.Kind) string {
+	switch k {
+	case reflect.Int, reflect.Int64, reflect.Float64:
+		return "a number"
+	case reflect.String:
+		return "text in quotes"
+	case reflect.Bool:
+		return "true or false"
+	case reflect.Slice:
+		return "a list [ … ]"
+	case reflect.Struct, reflect.Map:
+		return "an object { … }"
+	}
+	return "another kind of value"
+}
+
+// position turns a byte offset into a 1-based line and column.
+func position(data []byte, offset int64) (line, col int) {
+	offset = min(max(offset, 0), int64(len(data)))
+	before := data[:offset]
+	line = bytes.Count(before, []byte("\n")) + 1
+	col = len(before) - bytes.LastIndexByte(before, '\n')
+	return line, col
 }
 
 // maxAddressLength is the SMTP limit for a path (RFC 5321).

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/FileBunny/filebunny/backend/internal/config"
+	"github.com/FileBunny/filebunny/backend/internal/mail"
 	"github.com/FileBunny/filebunny/backend/internal/store"
 )
 
@@ -19,6 +21,7 @@ import (
 // print to the terminal only and log nothing.
 const adminUsage = `usage: filebunny info <id or link>...
        filebunny remove <id or link>...
+       filebunny check-mail <file or ->
 
 An id or link is a file id, a share link (…/#/d/<id>) or an upload link
 (…/#/u/<id>/<fingerprint>). Links with a secret token (management or
@@ -27,6 +30,9 @@ not end up in the shell history.
 
 info    prints everything this server stores about a file or upload link
 remove  removes a file at once, or an upload link with all its files
+check-mail  checks a mail configuration (smtp.json) without starting the
+        server; "-" reads it from standard input. Exit code 0 = valid,
+        1 = not valid (the reason names a place, never a value)
 `
 
 var (
@@ -69,6 +75,9 @@ func isAdmin(args []string) bool { return len(args) > 0 }
 
 // admin runs an admin command and returns the exit code.
 func admin(args []string, stdout, stderr io.Writer, getenv func(string) string, now time.Time) int {
+	if len(args) == 2 && args[0] == "check-mail" {
+		return checkMail(args[1], stdout, stderr)
+	}
 	if len(args) < 2 || (args[0] != "info" && args[0] != "remove") {
 		fmt.Fprint(stderr, adminUsage)
 		return 2
@@ -202,4 +211,33 @@ func where(storage, ref string) string {
 		return storage
 	}
 	return storage + " (" + ref + ")"
+}
+
+// stdin is where check-mail reads "-" from; a variable for the tests.
+var stdin io.Reader = os.Stdin
+
+// checkMail checks a mail configuration as the server does at start, so a
+// broken file can be refused before it replaces the working one (Ansible).
+func checkMail(path string, stdout, stderr io.Writer) int {
+	var c mail.Config
+	var err error
+	if path == "-" {
+		c, err = mail.ParseConfig(stdin)
+	} else {
+		c, err = mail.LoadConfig(path)
+	}
+	if err != nil {
+		fmt.Fprintln(stderr, "filebunny:", err)
+		return 1
+	}
+	if len(c.Relays) == 0 {
+		fmt.Fprintln(stdout, "ok: no relays, e-mail off")
+		return 0
+	}
+	names := make([]string, len(c.Relays))
+	for i, r := range c.Relays {
+		names[i] = r.Name
+	}
+	fmt.Fprintf(stdout, "ok: relays %s\n", strings.Join(names, ", "))
+	return 0
 }

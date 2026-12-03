@@ -15,7 +15,8 @@
   /** Progress of the proof of work, null when none runs. */
   let work = $state<number | null>(null);
   let error = $state('');
-  let sent = $state<string[]>([]);
+  /** The address of the last Send that went out; only the last outcome is shown. */
+  let sent = $state('');
 
   onMount(() => {
     mailAvailable().then((a) => (available = a));
@@ -30,10 +31,12 @@
       return;
     }
     busy = true;
+    // A new Send replaces the outcome of the one before (Fixlijst #20).
     error = '';
+    sent = '';
     try {
       await mailLink(id, deleteToken, to, (d) => (work = d));
-      sent = [...sent, to];
+      sent = to;
       email = '';
     } catch (err) {
       error = err instanceof ApiError ? `Not sent: ${err.message}.` : 'Not sent. Check your connection and try again.';
@@ -58,10 +61,8 @@
       FileBunny mails the link in a fixed text, never the password or the delete link. The address is used for this
       mail only and not stored.
     </p>
-    {#each sent as to, i (i)}
-      <p class="ok">Sent to {to}</p>
-    {/each}
-    {#if sent.length > 0}
+    {#if sent}
+      <p class="ok">Sent to {sent}</p>
       <p class="note">Ask the recipient to check their spam folder: mail from FileBunny may land there.</p>
     {/if}
     <ErrorMessage {error} />

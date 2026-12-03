@@ -282,6 +282,13 @@ and in `Authorization` headers, never in a path or query, and is never
 logged (`TestNoClientAddressInLogs` covers link IDs, tokens and file IDs;
 so does the smoke test).
 
+The management link alone is enough to revoke the upload link and delete
+everything it received; reading needs the private key. This is on purpose
+(2026-12-03): the link is the secret, and asking for the key in the browser
+would not protect anything, since the API can be called directly. Enforcing
+it would need a signature with the key, checked by the server, for a risk
+that is limited to deletion. The Receive page says so next to the link.
+
 ### New attack surface
 
 | Area | Measure | Test |
@@ -785,7 +792,7 @@ the adapter's error, which carries no URL or reference.
 
 | ID | Finding | Disposition |
 |---|---|---|
-| O-1 | **A download through FileBunny is checked for size, not for content.** The server computes the SHA-256 of a blob when it sends it to Filebin (`Content-SHA256`) but does not keep it, so on download it cannot tell whether the service returns the same blob. OpenPGP catches changed or truncated data, but not a whole other message of the same size: with a public key, which is often public, the service could put in its own message for the same recipient, and the recipient would take it for the sender's. Needs a malicious or compromised service and the exact size; the bin name is known only to this server and the service | **Accepted (low).** Only the storage service itself, or whoever controls it, knows the name; TLS rules out a third party in between. A fix would keep the SHA-256 with the file (new migration), check it while streaming and hold back the last bytes until it matches. The direct route, where the name is in the link, is O-6 |
+| O-1 | **A download through FileBunny is checked for size, not for content.** The server computes the SHA-256 of a blob when it sends it to Filebin (`Content-SHA256`) but does not keep it, so on download it cannot tell whether the service returns the same blob. OpenPGP catches changed or truncated data, but not a whole other message of the same size: with a public key, which is often public, the service could put in its own message for the same recipient, and the recipient would take it for the sender's. Needs a malicious or compromised service and the exact size; the bin name is known only to this server and the service | **Accepted (low).** Only the storage service itself, or whoever controls it, knows the name; TLS rules out a third party in between. A fix would keep the SHA-256 with the file (new migration), check it while streaming and hold back the last bytes until it matches. The direct route, where the name is in the link, is O-6. **Re-assessed 2026-12-03: not to be built.** The risk needs all of: a public key (with a password a service can only break the message, which OpenPGP detects), storage at an external service through this server, and a malicious or compromised service that replaces that object. The attacker also needs the recipient's public key, which is meant to be shared but is not always findable (the message names its key ID, so a key on a keyserver or in WKD is). Holding back the last bytes or buffering the whole object (up to 100 MiB per download) costs too much for this. If the trust model changes (more adapters): put the SHA-256 in the share link and check it in the browser, as on the direct route. The real answer to "is this from the sender" is a sender signature |
 | O-2 | `compose.yaml` repeated the proof-of-work default (18) after the backend moved to 16, so production ran 18 bits | **Fixed** in `v0.11.0-rc.6`; `TestComposeDefaultsMatch` checks every default `compose.yaml` repeats |
 | O-3 | `deploy.sh` checked `gh` with `gh … \| grep -q` under `pipefail`; a SIGPIPE made the check fail now and then | **Fixed** (PR #57): the help is read whole |
 | O-4 | Audio from Safari (MP4) is still not inspected for metadata; MP4 can hold creation times | **Accepted (info):** no Safari device to check with; at most a recording time close to the sending time, as far as known, which only the recipient sees, inside the encryption; other MP4 fields are unchecked |
@@ -843,7 +850,7 @@ size checks and limits were found in order.
 
 | ID | Finding | Disposition |
 |---|---|---|
-| U-01 | Downloads through FileBunny are checked for size, not content | Same as O-1: **accepted (low)**, for every proxied service. A fix would keep the SHA-256 (new migration), check it while streaming and hold back the last bytes until it matches. The browser shows nothing before the whole message checks out, so a cut-off message is never decrypted there |
+| U-01 | Downloads through FileBunny are checked for size, not content | Same as O-1: **accepted (low)**, for every proxied service. A fix would keep the SHA-256 (new migration), check it while streaming and hold back the last bytes until it matches. The browser shows nothing before the whole message checks out, so a cut-off message is never decrypted there. Not to be built: see O-1 (2026-12-03) |
 | U-02 | Uguu cannot delete; the ciphertext stays until Uguu expires it | **Accepted**, documented (`docs/storage/uguu.md`, delete and send pages) |
 | U-03 | Health check probes (1 KiB of random bytes) stay at Uguu until it expires them | **Accepted**, documented (`docs/storage/uguu.md`) |
 | R-1–R-3 | As above | Fixed in `v0.11.0-rc.10`. Follow-up: the delete page's first line still said it deletes "the encrypted file"; it now says it deletes the file *from FileBunny*, with the Uguu note below it |
