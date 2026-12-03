@@ -143,7 +143,8 @@
     <CopyField label="Management link: keep this to yourself" value={manageLink(siteBase(), result.inbox.id, result.inbox.manageToken)} />
     <p class="warning">
       Save the management link now. It is the only way to see, download and delete what you receive, and it cannot be
-      shown again.
+      shown again. Anyone with this link can revoke the upload link and delete everything it received (not read it:
+      that takes your private key), so keep it like a password.
     </p>
     <p><a href={`#/m/${result.inbox.id}/${result.inbox.manageToken}`}>Open the management page</a></p>
   </section>
