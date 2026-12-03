@@ -25,15 +25,16 @@
   async function send(e: SubmitEvent) {
     e.preventDefault();
     if (busy) return;
+    // Every Send replaces the outcome of the one before, whatever it was,
+    // also when this one stops at the empty field (Fixlijst #20).
+    error = '';
+    sent = '';
     const to = email.trim();
     if (!to) {
       error = 'Enter an e-mail address first.';
       return;
     }
     busy = true;
-    // A new Send replaces the outcome of the one before (Fixlijst #20).
-    error = '';
-    sent = '';
     try {
       await mailLink(id, deleteToken, to, (d) => (work = d));
       sent = to;
