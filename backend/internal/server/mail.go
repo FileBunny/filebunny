@@ -201,14 +201,26 @@ func (s *Server) deliver(ctx context.Context, msg mail.Message, now time.Time) e
 	return errNoRelay
 }
 
+// shareLink is the link the sender's page shows: with the SHA-256 when
+// this server has it.
+func shareLink(base string, f store.File) string {
+	link := base + "/#/d/" + f.ID
+	if len(f.SHA256) > 0 {
+		link += "/" + hex.EncodeToString(f.SHA256)
+	}
+	return link
+}
+
 // notifyMessage is the fixed mail. Nothing in it comes from the client:
-// the link is built from the file ID, the address only goes in To.
+// the link is built from the file ID and the SHA-256 this server computed
+// of the ciphertext (checked by the browser before decrypting, see
+// shareLink), the address only goes in To.
 func (s *Server) notifyMessage(f store.File, to string, hash []byte, now time.Time) mail.Message {
 	base := s.cfg.PublicURL
 	token := blockToken(hash)
 	var b strings.Builder
 	b.WriteString("Here is the link to the file sent to you:\n\n")
-	b.WriteString(base + "/#/d/" + f.ID + "\n\n")
+	b.WriteString(shareLink(base, f) + "\n\n")
 	b.WriteString("It can be downloaded until " + f.ExpiresAt.UTC().Format("2 January 2006, 15:04 MST"))
 	switch left := f.DownloadsLeft(); {
 	case left == 1:

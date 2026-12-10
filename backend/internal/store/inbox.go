@@ -136,7 +136,7 @@ func (s *Store) InboxFiles(ctx context.Context, inboxID string, now time.Time) (
 		var created, expires int64
 		var maxDownloads sql.NullInt64
 		var storage, ref sql.NullString
-		if err := rows.Scan(&f.ID, &f.Size, &created, &expires, &f.Downloads, &maxDownloads, &storage, &ref); err != nil {
+		if err := rows.Scan(&f.ID, &f.Size, &created, &expires, &f.Downloads, &maxDownloads, &storage, &ref, &f.SHA256); err != nil {
 			return nil, err
 		}
 		f.CreatedAt, f.ExpiresAt = time.Unix(created, 0), time.Unix(expires, 0)
@@ -177,7 +177,7 @@ func (s *Store) InboxFile(ctx context.Context, inboxID, fileID string, now time.
 // CommitRemoteToInbox records a file of an upload link whose blob is at an
 // external service under ref; the caller has uploaded it there. The link's
 // counters are updated as in CommitToInbox, with the same errors.
-func (s *Store) CommitRemoteToInbox(ctx context.Context, size int64, storage, ref, inboxID string, now, expiresAt time.Time) (File, error) {
+func (s *Store) CommitRemoteToInbox(ctx context.Context, size int64, sum []byte, storage, ref, inboxID string, now, expiresAt time.Time) (File, error) {
 	if !idPattern.MatchString(inboxID) {
 		return File{}, ErrNotFound
 	}
@@ -192,8 +192,8 @@ func (s *Store) CommitRemoteToInbox(ctx context.Context, size int64, storage, re
 		return File{}, err
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, inbox_id, storage, remote_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, hashToken(newRandom(tokenBytes)), size, now.Unix(), expiresAt.Unix(), inboxID, storage, ref)
+		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, inbox_id, storage, remote_ref, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, hashToken(newRandom(tokenBytes)), size, now.Unix(), expiresAt.Unix(), inboxID, storage, ref, sum)
 	if err != nil {
 		return File{}, err
 	}
@@ -201,7 +201,7 @@ func (s *Store) CommitRemoteToInbox(ctx context.Context, size int64, storage, re
 		return File{}, err
 	}
 	s.count(ctx, now, countInboxUploads)
-	return File{ID: id, Size: size, CreatedAt: now, ExpiresAt: expiresAt, Storage: storage, RemoteRef: ref}, nil
+	return File{ID: id, Size: size, CreatedAt: now, ExpiresAt: expiresAt, Storage: storage, RemoteRef: ref, SHA256: sum}, nil
 }
 
 // DeleteInboxFile removes one file of an upload link. The upload it used

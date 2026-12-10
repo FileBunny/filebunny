@@ -49,6 +49,11 @@ type File struct {
 	// strict pattern (Uguu, tmpfiles.org, temp.sh, qu.ax, pomf2.lain.la).
 	Storage   string
 	RemoteRef string
+	// SHA256 is the hash of the ciphertext as this server received it; nil
+	// for files stored before it was kept. It goes into the mailed share
+	// link and an upload link's file list, so the browser can check what an
+	// external service returns.
+	SHA256 []byte
 }
 
 // RemoteObject is a blob at an external service that must be deleted.
@@ -157,6 +162,8 @@ var migrations = []string{
 		downloads       INTEGER NOT NULL DEFAULT 0,
 		inbox_downloads INTEGER NOT NULL DEFAULT 0
 	) STRICT;`,
+	// The SHA-256 of the ciphertext as received (see File.SHA256).
+	`ALTER TABLE files ADD COLUMN sha256 BLOB;`,
 }
 
 // Open opens (or creates) the store in dataDir.
@@ -285,6 +292,20 @@ func (p *Pending) Append(r io.Reader) (int64, error) {
 	return n, nil
 }
 
+// Sum returns the SHA-256 of the data appended so far. Do not Append
+// while it runs.
+func (p *Pending) Sum() ([]byte, error) {
+	r, err := p.Content()
+	if err != nil {
+		return nil, err
+	}
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return nil, err
+	}
+	return h.Sum(nil), nil
+}
+
 // Abort discards the pending upload.
 func (p *Pending) Abort() {
 	p.f.Close()
@@ -306,18 +327,18 @@ func (s *Store) Commit(ctx context.Context, p *Pending, now, expiresAt time.Time
 // CommitRemote records a file whose blob is at an external service under
 // ref; the caller has uploaded it there. It returns the metadata and the
 // delete token, like Commit.
-func (s *Store) CommitRemote(ctx context.Context, size int64, storage, ref string, now, expiresAt time.Time, maxDownloads int) (File, string, error) {
+func (s *Store) CommitRemote(ctx context.Context, size int64, sum []byte, storage, ref string, now, expiresAt time.Time, maxDownloads int) (File, string, error) {
 	token := newRandom(tokenBytes)
 	id := newRandom(idBytes)
 	now, expiresAt = now.Truncate(time.Second), expiresAt.Truncate(time.Second)
 	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, max_downloads, storage, remote_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		id, hashToken(token), size, now.Unix(), expiresAt.Unix(), nullIfZero(maxDownloads), storage, ref)
+		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, max_downloads, storage, remote_ref, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, hashToken(token), size, now.Unix(), expiresAt.Unix(), nullIfZero(maxDownloads), storage, ref, sum)
 	if err != nil {
 		return File{}, "", err
 	}
 	s.count(ctx, now, countUploads)
-	f := File{ID: id, Size: size, CreatedAt: now, ExpiresAt: expiresAt, MaxDownloads: maxDownloads, Storage: storage, RemoteRef: ref}
+	f := File{ID: id, Size: size, CreatedAt: now, ExpiresAt: expiresAt, MaxDownloads: maxDownloads, Storage: storage, RemoteRef: ref, SHA256: sum}
 	return f, token, nil
 }
 
@@ -338,7 +359,12 @@ func (s *Store) commit(ctx context.Context, p *Pending, now, expiresAt time.Time
 	tmpName := p.f.Name()
 	defer os.Remove(tmpName) // no-op once renamed
 
-	err := p.f.Sync()
+	sum, err := p.Sum()
+	if err != nil {
+		p.f.Close()
+		return File{}, err
+	}
+	err = p.f.Sync()
 	if cerr := p.f.Close(); err == nil {
 		err = cerr
 	}
@@ -349,7 +375,7 @@ func (s *Store) commit(ctx context.Context, p *Pending, now, expiresAt time.Time
 	id := newRandom(idBytes)
 	// The database stores whole seconds; return what Get will return.
 	now, expiresAt = now.Truncate(time.Second), expiresAt.Truncate(time.Second)
-	f := File{ID: id, Size: p.size, CreatedAt: now, ExpiresAt: expiresAt, MaxDownloads: maxDownloads}
+	f := File{ID: id, Size: p.size, CreatedAt: now, ExpiresAt: expiresAt, MaxDownloads: maxDownloads, SHA256: sum}
 
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -365,8 +391,8 @@ func (s *Store) commit(ctx context.Context, p *Pending, now, expiresAt time.Time
 	// is unused, so the rename can never overwrite another file's blob.
 	// Until the rename, Get reports the file as not found.
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, max_downloads, inbox_id) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		id, tokenHash, p.size, now.Unix(), expiresAt.Unix(), nullIfZero(maxDownloads), nullIfEmpty(inboxID))
+		`INSERT INTO files (id, delete_token_hash, size, created_at, expires_at, max_downloads, inbox_id, sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, tokenHash, p.size, now.Unix(), expiresAt.Unix(), nullIfZero(maxDownloads), nullIfEmpty(inboxID), sum)
 	if err != nil {
 		return File{}, err
 	}
@@ -412,7 +438,7 @@ func (s *Store) claimInboxUpload(ctx context.Context, tx *sql.Tx, inboxID string
 // Files of an upload link are never available this way.
 const available = `expires_at > ? AND (max_downloads IS NULL OR downloads < max_downloads) AND inbox_id IS NULL`
 
-const fileColumns = `size, created_at, expires_at, downloads, max_downloads, storage, remote_ref`
+const fileColumns = `size, created_at, expires_at, downloads, max_downloads, storage, remote_ref, sha256`
 
 // immediately is a deleteAfter for blobs that may go at once.
 var immediately = time.Unix(0, 0)
@@ -476,7 +502,7 @@ func scanFile(id string, row *sql.Row) (File, error) {
 	var created, expires int64
 	var maxDownloads sql.NullInt64
 	var storage, ref sql.NullString
-	err := row.Scan(&f.Size, &created, &expires, &f.Downloads, &maxDownloads, &storage, &ref)
+	err := row.Scan(&f.Size, &created, &expires, &f.Downloads, &maxDownloads, &storage, &ref, &f.SHA256)
 	if errors.Is(err, sql.ErrNoRows) {
 		return File{}, ErrNotFound
 	}

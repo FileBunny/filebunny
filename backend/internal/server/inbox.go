@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -57,6 +58,9 @@ type inboxFile struct {
 	Size       int64     `json:"size"`
 	ReceivedAt time.Time `json:"received_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
+	// SHA256 of the ciphertext as received (hex), for the owner's browser
+	// to check the download; absent for files from before it was kept.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type manageInboxResponse struct {
@@ -381,7 +385,7 @@ func (s *Server) handleInboxFiles(w http.ResponseWriter, r *http.Request) {
 		Files: make([]inboxFile, len(files)),
 	}
 	for i, f := range files {
-		resp.Files[i] = inboxFile{ID: f.ID, Size: f.Size, ReceivedAt: f.CreatedAt.UTC(), ExpiresAt: f.ExpiresAt.UTC()}
+		resp.Files[i] = inboxFile{ID: f.ID, Size: f.Size, ReceivedAt: f.CreatedAt.UTC(), ExpiresAt: f.ExpiresAt.UTC(), SHA256: hex.EncodeToString(f.SHA256)}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

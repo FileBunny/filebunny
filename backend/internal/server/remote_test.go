@@ -376,6 +376,10 @@ func TestRemoteInbox(t *testing.T) {
 	if first.Size != 10 { // same second: the order is by ID
 		first = list.Files[1]
 	}
+	// The SHA-256 of what was received, for the owner's browser to check.
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte("ciphertext"))); first.SHA256 != want {
+		t.Errorf("listed sum %q, want %q", first.SHA256, want)
+	}
 	for range 2 {
 		if rec := e.manage("GET", "/files/"+first.ID, in); rec.Code != http.StatusOK || rec.Body.String() != "ciphertext" {
 			t.Fatalf("owner download: %d %q", rec.Code, rec.Body)

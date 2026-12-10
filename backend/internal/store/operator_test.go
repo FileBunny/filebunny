@@ -91,7 +91,7 @@ func TestRemoveInboxWithItsFiles(t *testing.T) {
 func TestRemoveRemoteFileGoesToTrashAtOnce(t *testing.T) {
 	s, _ := openTest(t)
 	ctx := context.Background()
-	f, _, err := s.CommitRemote(ctx, 100, "filebin", "bin/name", t0, t0.Add(time.Hour), 0)
+	f, _, err := s.CommitRemote(ctx, 100, nil, "filebin", "bin/name", t0, t0.Add(time.Hour), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

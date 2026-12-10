@@ -231,12 +231,18 @@ func (s *Server) deleteDueRemote(ctx context.Context) {
 // commitRemote sends a received upload on to the service in lim and records
 // it; p is aborted afterwards in every case.
 func (s *Server) commitRemote(ctx context.Context, p *store.Pending, lim limits) (store.File, string, error) {
+	size := p.Size()
+	sum, err := p.Sum()
+	if err != nil {
+		p.Abort()
+		return store.File{}, "", err
+	}
 	ref, err := s.sendRemote(ctx, p, lim.remote)
 	if err != nil {
 		return store.File{}, "", err
 	}
 	now := s.now()
-	f, token, err := s.store.CommitRemote(ctx, p.Size(), lim.remote.Name(), ref, now, now.Add(lim.expiry), lim.maxDownloads)
+	f, token, err := s.store.CommitRemote(ctx, size, sum, lim.remote.Name(), ref, now, now.Add(lim.expiry), lim.maxDownloads)
 	if err != nil {
 		s.dropRemote(ctx, lim.remote, ref)
 		return store.File{}, "", err
@@ -247,12 +253,18 @@ func (s *Server) commitRemote(ctx context.Context, p *store.Pending, lim limits)
 // commitRemoteToInbox sends a received upload to an upload link on to rem
 // and records it; p is aborted afterwards in every case.
 func (s *Server) commitRemoteToInbox(ctx context.Context, p *store.Pending, rem *remote, inboxID string, keep time.Duration) (store.File, error) {
+	size := p.Size()
+	sum, err := p.Sum()
+	if err != nil {
+		p.Abort()
+		return store.File{}, err
+	}
 	ref, err := s.sendRemote(ctx, p, rem)
 	if err != nil {
 		return store.File{}, err
 	}
 	now := s.now()
-	f, err := s.store.CommitRemoteToInbox(ctx, p.Size(), rem.Name(), ref, inboxID, now, now.Add(keep))
+	f, err := s.store.CommitRemoteToInbox(ctx, size, sum, rem.Name(), ref, inboxID, now, now.Add(keep))
 	if err != nil {
 		// Also when the link filled up meanwhile: nobody can reach the blob.
 		s.dropRemote(ctx, rem, ref)

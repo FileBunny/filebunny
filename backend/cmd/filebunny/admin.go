@@ -23,7 +23,7 @@ const adminUsage = `usage: filebunny info <id or link>...
        filebunny remove <id or link>...
        filebunny check-mail <file or ->
 
-An id or link is a file id, a share link (…/#/d/<id>) or an upload link
+An id or link is a file id, a share link (…/#/d/<id>[/<sha256>]) or an upload link
 (…/#/u/<id>/<fingerprint>). Links with a secret token (management or
 delete links) are refused: give only the id from them, so the token does
 not end up in the shell history.
@@ -37,7 +37,7 @@ check-mail  checks a mail configuration (smtp.json) without starting the
 
 var (
 	bareID     = regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`)
-	shareRoute = regexp.MustCompile(`#/d/([A-Za-z0-9_-]{22})$`)
+	shareRoute = regexp.MustCompile(`#/d/([A-Za-z0-9_-]{22})(?:/[0-9a-f]{64})?$`)
 	inboxRoute = regexp.MustCompile(`#/u/([A-Za-z0-9_-]{22})/(?:[0-9a-f]{40}|[0-9a-f]{64})$`)
 	tokenRoute = regexp.MustCompile(`#/(?:m|delete|block)/`)
 )
