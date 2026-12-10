@@ -58,10 +58,38 @@ type remote struct {
 	// day and dayBytes count the traffic of the current UTC day.
 	day      time.Time
 	dayBytes int64
+	// perHour caps the uploads per hour if the service has such a limit
+	// (storage.HourlyLimited); hour and hourUploads count them.
+	perHour     int
+	hour        time.Time
+	hourUploads int
 }
 
 func newRemote(r storage.Remote, uploadLinks bool) *remote {
-	return &remote{Remote: r, slots: make(chan struct{}, maxRemoteTransfers), uploadLinks: uploadLinks}
+	rem := &remote{Remote: r, slots: make(chan struct{}, maxRemoteTransfers), uploadLinks: uploadLinks}
+	if h, ok := r.(storage.HourlyLimited); ok {
+		rem.perHour = h.MaxUploadsPerHour()
+	}
+	return rem
+}
+
+// claimUpload counts an upload against the service's hourly limit, if it
+// has one, and refuses it as busy beyond that. Health checks are not
+// counted: two a day, and the limits are set below the service's own.
+func (r *remote) claimUpload(now time.Time) error {
+	if r.perHour <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if hour := now.Truncate(time.Hour); !hour.Equal(r.hour) {
+		r.hour, r.hourUploads = hour, 0
+	}
+	if r.hourUploads >= r.perHour {
+		return errRemoteBusy
+	}
+	r.hourUploads++
+	return nil
 }
 
 // status reports whether the service is offered and when it was checked.
@@ -233,10 +261,14 @@ func (s *Server) commitRemoteToInbox(ctx context.Context, p *store.Pending, rem 
 	return f, nil
 }
 
-// sendRemote uploads p to r and returns its ref, within r's transfer slots and
-// the daily traffic cap; p is aborted afterwards in every case.
+// sendRemote uploads p to r and returns its ref, within r's hourly upload
+// limit, transfer slots and the daily traffic cap; p is aborted afterwards
+// in every case.
 func (s *Server) sendRemote(ctx context.Context, p *store.Pending, r *remote) (string, error) {
 	defer p.Abort()
+	if err := r.claimUpload(s.now()); err != nil {
+		return "", err
+	}
 	release, err := r.acquire(p.Size(), s.cfg.ProxyDailyBytes, s.now())
 	if err != nil {
 		return "", err

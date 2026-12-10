@@ -211,6 +211,35 @@ func TestRemoteDailyCap(t *testing.T) {
 	}
 }
 
+// hourlyRemote is a fakeRemote whose service takes two uploads an hour.
+type hourlyRemote struct{ *fakeRemote }
+
+func (hourlyRemote) MaxUploadsPerHour() int { return 2 }
+
+func TestRemoteHourlyUploadLimit(t *testing.T) {
+	e := newTestEnv(t)
+	fake := &fakeRemote{blobs: map[string][]byte{}}
+	e.srv.addRemote(hourlyRemote{fake}, true)
+	if err := e.srv.remotes["filebin"].check(t.Context(), e.clock); err != nil {
+		t.Fatal(err)
+	}
+	e.upload(t, "one", "?storage=filebin")
+	e.upload(t, "two", "?storage=filebin")
+	rec := e.do("POST", "/api/v1/files?storage=filebin", strings.NewReader("three"))
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("third upload in the hour: %d, want 503 with Retry-After", rec.Code)
+	}
+	if fake.count() != 2 {
+		t.Errorf("%d blobs at the service, want 2", fake.count())
+	}
+	// Busy is not a failure of the service: it stays in use.
+	if healthy, _ := e.srv.remotes["filebin"].status(); !healthy {
+		t.Error("service taken out of use")
+	}
+	e.clock = e.clock.Add(time.Hour)
+	e.upload(t, "next hour", "?storage=filebin")
+}
+
 func TestRemoteDeleteAndExpiry(t *testing.T) {
 	e := newTestEnv(t)
 	fake := withRemote(t, e)
