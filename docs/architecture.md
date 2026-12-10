@@ -69,7 +69,7 @@ recipients who use OpenPGP.js or Sequoia instead of gpg 2.4.
 ## Frontend
 
 Svelte without a router library. Routes live in the URL fragment
-(`#/d/<id>`, `#/delete/<id>/<token>`), so the same links work on the site
+(`#/d/<id>/<sha256>`, `#/delete/<id>/<token>`), so the same links work on the site
 and in the single HTML file opened from `file://`, and the fragment (with
 the delete token) is never sent to the server. The app is built as one
 script and one stylesheet, without lazy-loaded chunks or workers, so
@@ -256,24 +256,30 @@ several external adapters, each with its own page in
 [`docs/storage/`](storage/). The owner of an upload
 link can choose external storage too, through FileBunny only and only
 at adapters that allow it (`upload_links` in `GET /api/v1/storage`;
-not Uguu) (`inboxes.storage`): uploads to the link are sent on like share links, and
+only where files are kept for 6 days or more) (`inboxes.storage`): uploads to the link are sent on like share links, and
 the owner's downloads are streamed back. The sender of a share link
 chooses:
 
 - **On FileBunny** (default).
 - **Through FileBunny:** the server receives the ciphertext as usual
   (single or chunked), sends it on with its SHA-256 and drops its local
-  copy. Downloads are fetched from the service and streamed; download
+  copy. The share link carries the SHA-256 the sender's browser took of
+  the ciphertext; the recipient's browser decrypts nothing that does not
+  match (for upload links the owner's browser checks against the sum the
+  server kept), so a service cannot hand over another message. Downloads are fetched from the service and streamed; download
   limit, expiry and delete link work as for local files. The service sees
   only this server. The blob is named by a server-generated random
-  reference, or by the name the service returns (Uguu), checked against a
+  reference, or by the name the service returns (most adapters), checked against a
   strict pattern; nothing from the client goes into a URL. When the file is
   deleted, expires or has its last download, the reference moves to a
   `remote_trash` table in the same transaction and is deleted at the
   service in the background (after the last download: right after the
   transfer, otherwise after an hour of grace for a running transfer),
-  retried until it succeeds. A service that cannot delete (Uguu) keeps
-  the ciphertext until its own expiry; FileBunny no longer hands it out.
+  retried until it succeeds. A service that cannot delete (all but
+  Filebin) keeps the ciphertext until its own expiry, one of them
+  permanently; FileBunny no longer hands it out, and every page that
+  chooses such a service or deletes says so. A service with an hourly
+  upload limit gets at most that many uploads from this server.
 - **Directly:** the browser uploads to the service itself; the server
   knows nothing about the file. The link is `#/x/<adapter>/<reference>/<sha256>`, with the
   service's reference and the SHA-256 of the ciphertext only in the fragment; nothing that does not
@@ -428,6 +434,7 @@ after a crash).
 | Storage name and reference at the external service | SQLite (`files`; `remote_trash` until it is deleted there) | Same as the file, plus until the service confirms the deletion |
 | ID, size, created, expires, download limit and count | SQLite | Same, or until the last allowed download |
 | SHA-256 of the delete token | SQLite | Same |
+| SHA-256 of the ciphertext (for the mailed share link and an upload link's file list; the browser checks downloads against it) | SQLite | Same |
 | Client IP address | Nowhere. In memory only as a keyed hash (daily random key, never stored) with hourly and daily counters | Until the hour or day ends, or a restart |
 | Looked-up e-mail addresses (WKD) | Nowhere; in memory during the request only | — |
 | Upload links: the owner's public key (incl. its user IDs), SHA-256 of the management token, expiry, limits and counters | SQLite | Until the link is revoked, or expired and empty |

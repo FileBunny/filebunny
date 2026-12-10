@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -57,6 +58,9 @@ type inboxFile struct {
 	Size       int64     `json:"size"`
 	ReceivedAt time.Time `json:"received_at"`
 	ExpiresAt  time.Time `json:"expires_at"`
+	// SHA256 of the ciphertext as received (hex), for the owner's browser
+	// to check the download; absent for files from before it was kept.
+	SHA256 string `json:"sha256,omitempty"`
 }
 
 type manageInboxResponse struct {
@@ -67,6 +71,9 @@ type manageInboxResponse struct {
 	Bytes      int64       `json:"bytes"`
 	MaxBytes   int64       `json:"max_bytes"`
 	Files      []inboxFile `json:"files"`
+	// Storage is the external service the uploads are kept at, so the
+	// page can say what deleting does there; empty for this server.
+	Storage string `json:"storage,omitempty"`
 }
 
 type inboxUploadResponse struct {
@@ -374,11 +381,11 @@ func (s *Server) handleInboxFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := manageInboxResponse{
 		ExpiresAt: in.ExpiresAt.UTC(), Open: in.Open(now),
-		Uploads: in.Uploads, MaxUploads: in.MaxUploads, Bytes: in.Bytes, MaxBytes: in.MaxBytes,
+		Uploads: in.Uploads, MaxUploads: in.MaxUploads, Bytes: in.Bytes, MaxBytes: in.MaxBytes, Storage: in.Storage,
 		Files: make([]inboxFile, len(files)),
 	}
 	for i, f := range files {
-		resp.Files[i] = inboxFile{ID: f.ID, Size: f.Size, ReceivedAt: f.CreatedAt.UTC(), ExpiresAt: f.ExpiresAt.UTC()}
+		resp.Files[i] = inboxFile{ID: f.ID, Size: f.Size, ReceivedAt: f.CreatedAt.UTC(), ExpiresAt: f.ExpiresAt.UTC(), SHA256: hex.EncodeToString(f.SHA256)}
 	}
 	writeJSON(w, http.StatusOK, resp)
 }

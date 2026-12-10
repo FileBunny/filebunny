@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/FileBunny/filebunny/backend/internal/config"
 	"github.com/FileBunny/filebunny/backend/internal/storage"
 )
 
@@ -211,6 +212,35 @@ func TestRemoteDailyCap(t *testing.T) {
 	}
 }
 
+// hourlyRemote is a fakeRemote whose service takes two uploads an hour.
+type hourlyRemote struct{ *fakeRemote }
+
+func (hourlyRemote) MaxUploadsPerHour() int { return 2 }
+
+func TestRemoteHourlyUploadLimit(t *testing.T) {
+	e := newTestEnv(t)
+	fake := &fakeRemote{blobs: map[string][]byte{}}
+	e.srv.addRemote(hourlyRemote{fake}, true)
+	if err := e.srv.remotes["filebin"].check(t.Context(), e.clock); err != nil {
+		t.Fatal(err)
+	}
+	e.upload(t, "one", "?storage=filebin")
+	e.upload(t, "two", "?storage=filebin")
+	rec := e.do("POST", "/api/v1/files?storage=filebin", strings.NewReader("three"))
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Errorf("third upload in the hour: %d, want 503 with Retry-After", rec.Code)
+	}
+	if fake.count() != 2 {
+		t.Errorf("%d blobs at the service, want 2", fake.count())
+	}
+	// Busy is not a failure of the service: it stays in use.
+	if healthy, _ := e.srv.remotes["filebin"].status(); !healthy {
+		t.Error("service taken out of use")
+	}
+	e.clock = e.clock.Add(time.Hour)
+	e.upload(t, "next hour", "?storage=filebin")
+}
+
 func TestRemoteDeleteAndExpiry(t *testing.T) {
 	e := newTestEnv(t)
 	fake := withRemote(t, e)
@@ -254,6 +284,41 @@ func TestStorageStatus(t *testing.T) {
 		resp.Storage[0].MaxExpirySeconds != int64(6*24*time.Hour/time.Second) || !resp.Storage[0].CheckedAt.Equal(e.clock) ||
 		!resp.Storage[0].UploadLinks {
 		t.Errorf("status %s", rec.Body)
+	}
+}
+
+// Each adapter switch offers its service, with its own expiry and whether
+// upload links may use it. Nothing is checked yet, so none is available;
+// no request leaves the test.
+func TestStorageAdaptersOffered(t *testing.T) {
+	e := newTestEnvWith(t, func(c *config.Config) {
+		c.PowBits, c.RateLimits = 0, false
+		c.Uguu, c.Tmpfiles, c.Tempsh, c.Quax, c.Pomf2 = true, true, true, true, true
+	})
+	rec := e.do("GET", "/api/v1/storage", nil)
+	var resp struct{ Storage []storageStatus }
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]storageStatus{
+		"pomf2":    {MaxExpirySeconds: int64(7 * 24 * time.Hour / time.Second), UploadLinks: true},
+		"quax":     {MaxExpirySeconds: int64(6 * 24 * time.Hour / time.Second), UploadLinks: true},
+		"tempsh":   {MaxExpirySeconds: int64(48 * time.Hour / time.Second)},
+		"tmpfiles": {MaxExpirySeconds: int64(47 * time.Hour / time.Second)},
+		"uguu":     {MaxExpirySeconds: int64(2 * time.Hour / time.Second)},
+	}
+	if len(resp.Storage) != len(want) {
+		t.Fatalf("storage %s", rec.Body)
+	}
+	for _, st := range resp.Storage {
+		w, ok := want[st.Name]
+		if !ok || st.Available || st.MaxExpirySeconds != w.MaxExpirySeconds || st.UploadLinks != w.UploadLinks {
+			t.Errorf("%s: %+v, want %+v", st.Name, st, w)
+		}
+	}
+	// A service not for upload links is refused there.
+	if rec := e.do("POST", "/api/v1/inboxes?storage=tmpfiles", strings.NewReader(testPublicKey)); rec.Code != http.StatusBadRequest {
+		t.Errorf("upload link at tmpfiles: %d, want 400", rec.Code)
 	}
 }
 
@@ -304,12 +369,16 @@ func TestRemoteInbox(t *testing.T) {
 
 	var list manageInboxResponse
 	json.Unmarshal(e.manage("GET", "/files", in).Body.Bytes(), &list)
-	if len(list.Files) != 2 || list.Files[0].ExpiresAt != e.clock.Add(6*24*time.Hour).UTC().Truncate(time.Second) {
+	if len(list.Files) != 2 || list.Files[0].ExpiresAt != e.clock.Add(6*24*time.Hour).UTC().Truncate(time.Second) || list.Storage != "filebin" {
 		t.Fatalf("list %+v", list)
 	}
 	first := list.Files[0]
 	if first.Size != 10 { // same second: the order is by ID
 		first = list.Files[1]
+	}
+	// The SHA-256 of what was received, for the owner's browser to check.
+	if want := fmt.Sprintf("%x", sha256.Sum256([]byte("ciphertext"))); first.SHA256 != want {
+		t.Errorf("listed sum %q, want %q", first.SHA256, want)
 	}
 	for range 2 {
 		if rec := e.manage("GET", "/files/"+first.ID, in); rec.Code != http.StatusOK || rec.Body.String() != "ciphertext" {

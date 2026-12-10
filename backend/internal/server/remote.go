@@ -58,10 +58,38 @@ type remote struct {
 	// day and dayBytes count the traffic of the current UTC day.
 	day      time.Time
 	dayBytes int64
+	// perHour caps the uploads per hour if the service has such a limit
+	// (storage.HourlyLimited); hour and hourUploads count them.
+	perHour     int
+	hour        time.Time
+	hourUploads int
 }
 
 func newRemote(r storage.Remote, uploadLinks bool) *remote {
-	return &remote{Remote: r, slots: make(chan struct{}, maxRemoteTransfers), uploadLinks: uploadLinks}
+	rem := &remote{Remote: r, slots: make(chan struct{}, maxRemoteTransfers), uploadLinks: uploadLinks}
+	if h, ok := r.(storage.HourlyLimited); ok {
+		rem.perHour = h.MaxUploadsPerHour()
+	}
+	return rem
+}
+
+// claimUpload counts an upload against the service's hourly limit, if it
+// has one, and refuses it as busy beyond that. Health checks are not
+// counted: two a day, and the limits are set below the service's own.
+func (r *remote) claimUpload(now time.Time) error {
+	if r.perHour <= 0 {
+		return nil
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if hour := now.Truncate(time.Hour); !hour.Equal(r.hour) {
+		r.hour, r.hourUploads = hour, 0
+	}
+	if r.hourUploads >= r.perHour {
+		return errRemoteBusy
+	}
+	r.hourUploads++
+	return nil
 }
 
 // status reports whether the service is offered and when it was checked.
@@ -203,12 +231,18 @@ func (s *Server) deleteDueRemote(ctx context.Context) {
 // commitRemote sends a received upload on to the service in lim and records
 // it; p is aborted afterwards in every case.
 func (s *Server) commitRemote(ctx context.Context, p *store.Pending, lim limits) (store.File, string, error) {
+	size := p.Size()
+	sum, err := p.Sum()
+	if err != nil {
+		p.Abort()
+		return store.File{}, "", err
+	}
 	ref, err := s.sendRemote(ctx, p, lim.remote)
 	if err != nil {
 		return store.File{}, "", err
 	}
 	now := s.now()
-	f, token, err := s.store.CommitRemote(ctx, p.Size(), lim.remote.Name(), ref, now, now.Add(lim.expiry), lim.maxDownloads)
+	f, token, err := s.store.CommitRemote(ctx, size, sum, lim.remote.Name(), ref, now, now.Add(lim.expiry), lim.maxDownloads)
 	if err != nil {
 		s.dropRemote(ctx, lim.remote, ref)
 		return store.File{}, "", err
@@ -219,12 +253,18 @@ func (s *Server) commitRemote(ctx context.Context, p *store.Pending, lim limits)
 // commitRemoteToInbox sends a received upload to an upload link on to rem
 // and records it; p is aborted afterwards in every case.
 func (s *Server) commitRemoteToInbox(ctx context.Context, p *store.Pending, rem *remote, inboxID string, keep time.Duration) (store.File, error) {
+	size := p.Size()
+	sum, err := p.Sum()
+	if err != nil {
+		p.Abort()
+		return store.File{}, err
+	}
 	ref, err := s.sendRemote(ctx, p, rem)
 	if err != nil {
 		return store.File{}, err
 	}
 	now := s.now()
-	f, err := s.store.CommitRemoteToInbox(ctx, p.Size(), rem.Name(), ref, inboxID, now, now.Add(keep))
+	f, err := s.store.CommitRemoteToInbox(ctx, size, sum, rem.Name(), ref, inboxID, now, now.Add(keep))
 	if err != nil {
 		// Also when the link filled up meanwhile: nobody can reach the blob.
 		s.dropRemote(ctx, rem, ref)
@@ -233,10 +273,14 @@ func (s *Server) commitRemoteToInbox(ctx context.Context, p *store.Pending, rem 
 	return f, nil
 }
 
-// sendRemote uploads p to r and returns its ref, within r's transfer slots and
-// the daily traffic cap; p is aborted afterwards in every case.
+// sendRemote uploads p to r and returns its ref, within r's hourly upload
+// limit, transfer slots and the daily traffic cap; p is aborted afterwards
+// in every case.
 func (s *Server) sendRemote(ctx context.Context, p *store.Pending, r *remote) (string, error) {
 	defer p.Abort()
+	if err := r.claimUpload(s.now()); err != nil {
+		return "", err
+	}
 	release, err := r.acquire(p.Size(), s.cfg.ProxyDailyBytes, s.now())
 	if err != nil {
 		return "", err

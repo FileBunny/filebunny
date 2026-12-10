@@ -49,7 +49,7 @@
     <Send />
   {:else if route.page === 'download'}
     {#key route.id}
-      <Download id={route.id} />
+      <Download id={route.id} sum={route.sum} />
     {/key}
   {:else if route.page === 'delete'}
     {#key route.id}

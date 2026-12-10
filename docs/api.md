@@ -118,7 +118,7 @@ All parameters are optional:
 |---|---|
 | 400 | `expires`, `max_downloads` or `storage` invalid or out of range, or `storage` not offered; body aborted or stalled for 1 minute |
 | 413 | Body larger than `FILEBUNNY_MAX_SIZE` (checked on `Content-Length` and while streaming) |
-| 503 | External storage unavailable (checked before the body is read) or busy (8 transfers at a time, daily traffic cap), or it did not accept this upload (`Retry-After: 60`, try again); `Retry-After` is set. Store on this server instead |
+| 503 | External storage unavailable (checked before the body is read) or busy (8 transfers at a time, daily traffic cap, hourly upload limit of the service), or it did not accept this upload (`Retry-After: 60`, try again); `Retry-After` is set. Store on this server instead |
 | 507 | Storage quota (`FILEBUNNY_MAX_TOTAL_SIZE`) reached; try later |
 
 ```sh
@@ -269,7 +269,9 @@ Content-Type: application/json
 {"email": "name@example.org"}
 ```
 
-The server mails the share link (`<FILEBUNNY_PUBLIC_URL>/#/d/{id}`) to the
+The server mails the share link (`<FILEBUNNY_PUBLIC_URL>/#/d/{id}/{sha256}`,
+with the SHA-256 of the ciphertext as it received it; `/#/d/{id}` for files
+stored before v0.13) to the
 address in a fixed English text with the expiry and downloads left, a
 note that FileBunny never sends passwords, and a block link. Nothing else
 from the request goes into the mail. Only the sender can ask: it needs the
@@ -408,10 +410,10 @@ after the link expired, as long as it still holds files.
 
 | Request | Answer |
 |---|---|
-| `GET /api/v1/inboxes/{id}/files` | `{"expires_at", "open", "uploads", "max_uploads", "bytes", "max_bytes", "files": [{"id", "size", "received_at", "expires_at"}]}` |
+| `GET /api/v1/inboxes/{id}/files` | `{"expires_at", "open", "uploads", "max_uploads", "bytes", "max_bytes", "files": [{"id", "size", "received_at", "expires_at", "sha256"}], "storage"}`; `storage` only when uploads are kept at an external service; `sha256` (lowercase hex) is the hash of the ciphertext as the server received it, for the owner's browser to check the download (absent for files from before v0.13) |
 | `GET /api/v1/inboxes/{id}/files/{file}` | The ciphertext, with the download headers above; not counted, can be fetched again. At external storage also 502/503 as for downloads |
-| `DELETE /api/v1/inboxes/{id}/files/{file}` | 204; the upload it used stays used |
-| `DELETE /api/v1/inboxes/{id}` | 204; revokes the link and deletes everything it received |
+| `DELETE /api/v1/inboxes/{id}/files/{file}` | 204; the upload it used stays used. At a service that cannot delete, the ciphertext stays there until the service removes it (see `docs/storage/`) |
+| `DELETE /api/v1/inboxes/{id}` | 204; revokes the link and deletes everything it received (at a service that cannot delete: no longer handed out) |
 
 ## Features
 
@@ -450,8 +452,12 @@ work now. Empty when none is switched on.
   fail repeatedly. A health check runs every 12 hours.
 - `checked_at`: the last health check; omitted before the first.
 - `max_expiry_seconds`: the longest `expires` for uploads there.
-- `upload_links`: whether upload links may store there (`false` for
-  Uguu, which keeps files for 3 hours only).
+- `upload_links`: whether upload links may store there (only where a file
+  is kept for 6 days or more; `false` for Uguu, tmpfiles.org and temp.sh).
+
+Names: `filebin`, `uguu`, `tmpfiles`, `tempsh`, `quax`, `pomf2`. A service
+with an hourly upload limit (tmpfiles.org) answers further uploads in that
+hour with `503` and `Retry-After`, like a full daily traffic cap.
 
 One page per adapter in [storage/](storage/). Files stored *directly* at a
 service from the browser never touch this API.

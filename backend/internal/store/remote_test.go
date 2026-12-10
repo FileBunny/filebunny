@@ -1,7 +1,9 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"io"
 	"reflect"
 	"strings"
@@ -11,7 +13,7 @@ import (
 
 func putRemote(t *testing.T, s *Store, ref string, maxDownloads int) (File, string) {
 	t.Helper()
-	f, token, err := s.CommitRemote(context.Background(), 100, "filebin", ref, t0, t0.Add(time.Hour), maxDownloads)
+	f, token, err := s.CommitRemote(context.Background(), 100, nil, "filebin", ref, t0, t0.Add(time.Hour), maxDownloads)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,14 +144,14 @@ func TestRemoteInboxFiles(t *testing.T) {
 		t.Fatalf("OpenInbox: %+v, %v", got, err)
 	}
 
-	f, err := s.CommitRemoteToInbox(ctx, 100, "filebin", "bin1", in.ID, t0, t0.Add(time.Hour))
+	f, err := s.CommitRemoteToInbox(ctx, 100, nil, "filebin", "bin1", in.ID, t0, t0.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CommitRemoteToInbox(ctx, 100, "filebin", "bin2", in.ID, t0, t0.Add(time.Hour)); err != ErrInboxFull {
+	if _, err := s.CommitRemoteToInbox(ctx, 100, nil, "filebin", "bin2", in.ID, t0, t0.Add(time.Hour)); err != ErrInboxFull {
 		t.Errorf("second upload to a one-upload link: %v, want ErrInboxFull", err)
 	}
-	if _, err := s.CommitRemoteToInbox(ctx, 100, "filebin", "bin3", "nope", t0, t0.Add(time.Hour)); err != ErrNotFound {
+	if _, err := s.CommitRemoteToInbox(ctx, 100, nil, "filebin", "bin3", "nope", t0, t0.Add(time.Hour)); err != ErrNotFound {
 		t.Errorf("unknown link: %v, want ErrNotFound", err)
 	}
 
@@ -171,5 +173,56 @@ func TestRemoteInboxFiles(t *testing.T) {
 	}
 	if want := []RemoteObject{{"filebin", "bin1"}}; !reflect.DeepEqual(due(t, s, t0), want) {
 		t.Errorf("due after revoke: %v, want %v", due(t, s, t0), want)
+	}
+}
+
+func TestSHA256Kept(t *testing.T) {
+	s, _ := openTest(t)
+	ctx := context.Background()
+	data := []byte("ciphertext")
+	want := sha256.Sum256(data)
+
+	local, _, err := s.Put(ctx, bytes.NewReader(data), t0, t0.Add(time.Hour), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remote, _, err := s.CommitRemote(ctx, int64(len(data)), want[:], "filebin", "bin1", t0, t0.Add(time.Hour), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, _, err := s.CreateInbox(ctx, []byte("key"), "filebin", t0, t0.Add(time.Hour), 5, 1000, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inboxFile, err := s.CommitRemoteToInbox(ctx, int64(len(data)), want[:], "filebin", "bin2", in.ID, t0, t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(inboxFile.SHA256, want[:]) {
+		t.Errorf("inbox commit returned sum %x", inboxFile.SHA256)
+	}
+	for _, f := range []File{local, remote} {
+		if !bytes.Equal(f.SHA256, want[:]) {
+			t.Errorf("commit returned sum %x", f.SHA256)
+		}
+		got, err := s.Stat(ctx, f.ID, t0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.SHA256, want[:]) {
+			t.Errorf("stored sum %x, want %x", got.SHA256, want)
+		}
+	}
+	files, err := s.InboxFiles(ctx, in.ID, t0)
+	if err != nil || len(files) != 1 || !bytes.Equal(files[0].SHA256, want[:]) {
+		t.Errorf("inbox list: %v, %v", files, err)
+	}
+	// Files stored before the column existed have no sum.
+	old, _, err := s.CommitRemote(ctx, 1, nil, "filebin", "bin3", t0, t0.Add(time.Hour), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.Stat(ctx, old.ID, t0); err != nil || got.SHA256 != nil {
+		t.Errorf("no sum: got %x, %v", got.SHA256, err)
 	}
 }

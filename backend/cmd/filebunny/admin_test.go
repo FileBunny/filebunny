@@ -53,7 +53,8 @@ func seed(t *testing.T, dir string) (fileID, inboxID string) {
 func TestAdminInfoAndRemoveFile(t *testing.T) {
 	dir := t.TempDir()
 	fileID, _ := seed(t, dir)
-	link := "https://filebunny.eu/#/d/" + fileID
+	// A share link as the page shows it, with the SHA-256.
+	link := "https://filebunny.eu/#/d/" + fileID + "/" + strings.Repeat("0f", 32)
 
 	code, out, errOut := runAdmin(t, dir, "info", link)
 	if code != 0 || errOut != "" {
@@ -98,6 +99,7 @@ func TestAdminRefusesTokensAndJunk(t *testing.T) {
 		"https://filebunny.eu/#/delete/" + fileID + "/" + token,
 		"../../etc/passwd",
 		"https://filebunny.eu/#/d/" + fileID + "/extra",
+		"https://filebunny.eu/#/d/" + fileID + "/" + strings.Repeat("0F", 32),
 	} {
 		code, out, errOut := runAdmin(t, dir, "remove", arg)
 		if code != 1 || out != "" {

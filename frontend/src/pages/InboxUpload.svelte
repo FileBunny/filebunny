@@ -8,7 +8,7 @@
   import { encrypt, readPublicKeys, unusableText, type KeyInfo } from '../lib/crypto.ts';
   import { linkFingerprint } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
-  import { storageLabel } from '../lib/storage.ts';
+  import { cannotDelete, cannotDeleteNote, storageByName, storageLabel } from '../lib/storage.ts';
   import ErrorMessage from '../components/ErrorMessage.svelte';
   import WorkProgress from '../components/WorkProgress.svelte';
   import Info from '../components/Info.svelte';
@@ -202,6 +202,9 @@
       {formatBytes(info.maxFileSize)} left.{#if info.storage}
         Kept at {storageLabel(info.storage)} through FileBunny: {storageLabel(info.storage)} sees this server, not you.{/if}
     </p>
+    {#if cannotDelete(storageByName(info.storage)) && info.storage}
+      <p class="note">{cannotDeleteNote(storageByName(info.storage))}</p>
+    {/if}
     <form onsubmit={submit}>
       <fieldset disabled={busy}>
         <legend>What do you want to send?</legend>

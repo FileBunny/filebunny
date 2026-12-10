@@ -1,5 +1,9 @@
 # Storage adapter: Uguu
 
+> **Unreachable since early December 2026:** `uguu.se` has no name servers
+> (seen 2026-12-10). The health check keeps the adapter out of use; see
+> the other adapters in this folder.
+
 [Uguu](https://uguu.se) is a free file host without accounts, run by
 Pomf AB in Sweden (source: [nokonoko/uguu](https://github.com/nokonoko/uguu)).
 FileBunny can keep share links there instead of on its own disk. It only

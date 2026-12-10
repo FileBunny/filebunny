@@ -12,7 +12,7 @@ func TestDailyCounts(t *testing.T) {
 
 	f, _ := put(t, s, "a", t0.Add(48*time.Hour))
 	put(t, s, "b", t0.Add(48*time.Hour))
-	if _, _, err := s.CommitRemote(ctx, 1, "filebin", "ref", t0, t0.Add(time.Hour), 0); err != nil {
+	if _, _, err := s.CommitRemote(ctx, 1, nil, "filebin", "ref", t0, t0.Add(time.Hour), 0); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -35,7 +35,7 @@ func TestDailyCounts(t *testing.T) {
 	// The next UTC day is a row of its own.
 	put(t, s, "d", t0.Add(72*time.Hour))
 	nextDay := t0.Add(24 * time.Hour)
-	if _, _, err := s.CommitRemote(ctx, 1, "filebin", "ref2", nextDay, nextDay.Add(time.Hour), 0); err != nil {
+	if _, _, err := s.CommitRemote(ctx, 1, nil, "filebin", "ref2", nextDay, nextDay.Add(time.Hour), 0); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ApiError, deleteFile, offeredStorage } from '../lib/api.ts';
-  import { storages } from '../lib/storage.ts';
+  import { cannotDelete, keptUntil, storages } from '../lib/storage.ts';
   import ErrorMessage from '../components/ErrorMessage.svelte';
 
   let { id, token }: { id: string; token: string } = $props();
@@ -19,7 +19,7 @@
     offeredStorage().then((o) => (offered = o));
   });
   const keeping = $derived(
-    storages.filter((s) => s.keepsHours && offered !== undefined && (offered === null || offered.has(s.name))),
+    storages.filter((s) => cannotDelete(s) && offered !== undefined && (offered === null || offered.has(s.name))),
   );
 
   let status = $state<'ready' | 'busy' | 'deleted'>('ready');
@@ -49,7 +49,7 @@
   {#each keeping as s (s.name)}
     <p class="note">
       If it was stored at {s.short}, which cannot delete files, FileBunny stops handing it out right away, but the
-      encrypted copy stays at {s.short} until {s.keepsHours} hours after the upload; only this server knows where.
+      encrypted copy stays at {s.short} {keptUntil(s)}; only this server knows where.
     </p>
   {/each}
   <p class="note">The delete link was removed from the address bar; keep your own copy if you need it later.</p>

@@ -9,7 +9,9 @@
   import type { Recipient } from '../lib/keylookup.ts';
   import { manageLink, uploadLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
-  import { storageByName, storageLabel, throughServer, uploadLinkChoices } from '../lib/storage.ts';
+  import {
+    cannotDelete, cannotDeleteNote, choiceLabel, storageByName, storageLabel, throughServer, uploadLinkChoices,
+  } from '../lib/storage.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
   import WorkProgress from '../components/WorkProgress.svelte';
@@ -131,14 +133,18 @@
     <p class="note">
       Open until {formatDate(result.inbox.expiresAt)}, for at most {result.inbox.maxUploads}
       {result.inbox.maxUploads === 1 ? 'upload' : 'uploads'}. Senders can upload up to
-      {formatBytes(result.inbox.maxSize)} in total; each upload is deleted {days(result.inbox.keepSeconds)} after it
-      arrives. Everything sent is encrypted to your key <code>{result.fingerprint}</code>.
+      {formatBytes(result.inbox.maxSize)} in total; {cannotDelete(storageByName(result.inbox.storage))
+        ? 'FileBunny hands each upload out for'
+        : 'each upload is deleted'} {days(result.inbox.keepSeconds)} after it arrives. Everything sent is encrypted to your key <code>{result.fingerprint}</code>.
     </p>
     {#if result.inbox.storage}
       <p class="note">
         Uploads are kept at {storageLabel(result.inbox.storage)} through FileBunny; {storageLabel(result.inbox.storage)}
         only sees this server.
       </p>
+      {#if cannotDelete(storageByName(result.inbox.storage))}
+        <p class="note">{cannotDeleteNote(storageByName(result.inbox.storage))}</p>
+      {/if}
     {/if}
     <CopyField label="Management link: keep this to yourself" value={manageLink(siteBase(), result.inbox.id, result.inbox.manageToken)} />
     <p class="warning">
@@ -226,7 +232,7 @@
     <label class="field">
       <span>Stored at</span>
       <select bind:value={storageName} onfocus={askOffered}>
-        {#each choices as o (o.name)}<option value={o.name}>{o.label}</option>{/each}
+        {#each choices as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
       </select>
     </label>
     {#if choices.length === 1}
@@ -237,6 +243,11 @@
         Sent through FileBunny: {storageLabel(storageName)} sees this server, not the senders or you, and only gets
         encrypted data. You fetch the files through FileBunny.
       </p>
+      {#if cannotDelete(storageByName(storageName))}
+        <p class={storageByName(storageName)?.permanent ? 'warning' : 'note'}>
+          {cannotDeleteNote(storageByName(storageName))}
+        </p>
+      {/if}
     {/if}
     <details class="more" bind:open={statusOpen}>
       <summary>Storage status</summary>

@@ -3,7 +3,9 @@
   import type { Recipient } from '../lib/keylookup.ts';
   import { ApiError, maxCiphertext, offeredStorage, siteBase, upload, type Uploaded } from '../lib/api.ts';
   import { filebinUpload, newBin } from '../lib/filebin.ts';
-  import { expiryChoices, storageByName, storageChoices, throughServer } from '../lib/storage.ts';
+  import {
+    cannotDelete, cannotDeleteNote, choiceLabel, expiryChoices, storageByName, storageChoices, throughServer,
+  } from '../lib/storage.ts';
   import { deleteLink, filebinLink, shareLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
   import CopyField from '../components/CopyField.svelte';
@@ -326,7 +328,7 @@
 {:else if result}
   <section class="card done">
     <h1>Encrypted and uploaded</h1>
-    <CopyField primary label="Share link" value={shareLink(siteBase(), result.id)} />
+    <CopyField primary label="Share link" value={shareLink(siteBase(), result.id, result.sha256)} />
     {#if mode === 'password'}
       <p class="note">
         The link does not contain the password. Send the password through a different channel, for example by phone or
@@ -400,7 +402,7 @@
       <label class="field">
         <span>Stored at</span>
         <select bind:value={storageName} onfocus={askOffered}>
-          {#each storageChoices(offered, true) as o (o.name)}<option value={o.name}>{o.label}</option>{/each}
+          {#each storageChoices(offered, true) as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
         </select>
       </label>
       {#if chosen.direct}
@@ -419,12 +421,8 @@
       {:else if chosen.name !== 'local'}
         <p class="note">Sent through FileBunny: {chosen.short} sees this server instead of you.</p>
       {/if}
-      {#if chosen.keepsHours && !direct}
-        <p class="note">
-          {chosen.short} keeps every file for {chosen.keepsHours} hours after the upload and cannot delete it earlier.
-          After the expiry or the last download FileBunny no longer hands it out, but the encrypted file stays at
-          {chosen.short} until then; only this server knows where.
-        </p>
+      {#if !direct && cannotDelete(chosen)}
+        <p class={chosen.permanent ? 'warning' : 'note'}>{cannotDeleteNote(chosen)}</p>
       {/if}
       <details class="more" bind:open={statusOpen}>
         <summary>Storage status</summary>

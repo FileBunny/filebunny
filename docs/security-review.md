@@ -792,7 +792,7 @@ the adapter's error, which carries no URL or reference.
 
 | ID | Finding | Disposition |
 |---|---|---|
-| O-1 | **A download through FileBunny is checked for size, not for content.** The server computes the SHA-256 of a blob when it sends it to Filebin (`Content-SHA256`) but does not keep it, so on download it cannot tell whether the service returns the same blob. OpenPGP catches changed or truncated data, but not a whole other message of the same size: with a public key, which is often public, the service could put in its own message for the same recipient, and the recipient would take it for the sender's. Needs a malicious or compromised service and the exact size; the bin name is known only to this server and the service | **Accepted (low).** Only the storage service itself, or whoever controls it, knows the name; TLS rules out a third party in between. A fix would keep the SHA-256 with the file (new migration), check it while streaming and hold back the last bytes until it matches. The direct route, where the name is in the link, is O-6. **Re-assessed 2026-12-03: not to be built.** The risk needs all of: a public key (with a password a service can only break the message, which OpenPGP detects), storage at an external service through this server, and a malicious or compromised service that replaces that object. The attacker also needs the recipient's public key, which is meant to be shared but is not always findable (the message names its key ID, so a key on a keyserver or in WKD is). Holding back the last bytes or buffering the whole object (up to 100 MiB per download) costs too much for this. If the trust model changes (more adapters): put the SHA-256 in the share link and check it in the browser, as on the direct route. The real answer to "is this from the sender" is a sender signature |
+| O-1 | **A download through FileBunny is checked for size, not for content.** The server computes the SHA-256 of a blob when it sends it to Filebin (`Content-SHA256`) but does not keep it, so on download it cannot tell whether the service returns the same blob. OpenPGP catches changed or truncated data, but not a whole other message of the same size: with a public key, which is often public, the service could put in its own message for the same recipient, and the recipient would take it for the sender's. Needs a malicious or compromised service and the exact size; the bin name is known only to this server and the service | **Accepted (low).** Only the storage service itself, or whoever controls it, knows the name; TLS rules out a third party in between. A fix would keep the SHA-256 with the file (new migration), check it while streaming and hold back the last bytes until it matches. The direct route, where the name is in the link, is O-6. **Re-assessed 2026-12-03: not to be built.** The risk needs all of: a public key (with a password a service can only break the message, which OpenPGP detects), storage at an external service through this server, and a malicious or compromised service that replaces that object. The attacker also needs the recipient's public key, which is meant to be shared but is not always findable (the message names its key ID, so a key on a keyserver or in WKD is). Holding back the last bytes or buffering the whole object (up to 100 MiB per download) costs too much for this. If the trust model changes (more adapters): put the SHA-256 in the share link and check it in the browser, as on the direct route. The real answer to "is this from the sender" is a sender signature. **Fixed 2026-12-10 (v0.13):** see "O-1 / U-01 fixed" below |
 | O-2 | `compose.yaml` repeated the proof-of-work default (18) after the backend moved to 16, so production ran 18 bits | **Fixed** in `v0.11.0-rc.6`; `TestComposeDefaultsMatch` checks every default `compose.yaml` repeats |
 | O-3 | `deploy.sh` checked `gh` with `gh … \| grep -q` under `pipefail`; a SIGPIPE made the check fail now and then | **Fixed** (PR #57): the help is read whole |
 | O-4 | Audio from Safari (MP4) is still not inspected for metadata; MP4 can hold creation times | **Accepted (info):** no Safari device to check with; at most a recording time close to the sending time, as far as known, which only the recipient sees, inside the encryption; other MP4 fields are unchecked |
@@ -850,7 +850,7 @@ size checks and limits were found in order.
 
 | ID | Finding | Disposition |
 |---|---|---|
-| U-01 | Downloads through FileBunny are checked for size, not content | Same as O-1: **accepted (low)**, for every proxied service. A fix would keep the SHA-256 (new migration), check it while streaming and hold back the last bytes until it matches. The browser shows nothing before the whole message checks out, so a cut-off message is never decrypted there. Not to be built: see O-1 (2026-12-03) |
+| U-01 | Downloads through FileBunny are checked for size, not content | Same as O-1: **accepted (low)**, for every proxied service. A fix would keep the SHA-256 (new migration), check it while streaming and hold back the last bytes until it matches. The browser shows nothing before the whole message checks out, so a cut-off message is never decrypted there. Not to be built: see O-1 (2026-12-03). **Fixed 2026-12-10 (v0.13):** the owner's browser checks the SHA-256 from the file list |
 | U-02 | Uguu cannot delete; the ciphertext stays until Uguu expires it | **Accepted**, documented (`docs/storage/uguu.md`, delete and send pages) |
 | U-03 | Health check probes (1 KiB of random bytes) stay at Uguu until it expires them | **Accepted**, documented (`docs/storage/uguu.md`) |
 | R-1–R-3 | As above | Fixed in `v0.11.0-rc.10`. Follow-up: the delete page's first line still said it deletes "the encrypted file"; it now says it deletes the file *from FileBunny*, with the Uguu note below it |
@@ -860,6 +860,99 @@ the monitoring now mails when the backend takes an external storage
 service out of use (from `/api/v1/storage`), which shows when a service
 blocks this server. There are no automatic retries that could make an
 outage or a rate limit at the service worse.
+
+## Four more storage adapters (2026-12-10)
+
+| | |
+|---|---|
+| Date | 2026-12-10 |
+| Scope | tmpfiles.org, temp.sh, qu.ax and pomf2.lain.la adapters (`storage/tmpfiles.go`, `tempsh.go`, `quax.go`, `pomf2.go`), the shared form and reply helpers (`storage/form.go`), the hourly upload limit (`remote.go`), `storage` in an upload link's file list, and the texts about services that cannot delete |
+| Reviewer | Claude Code (AI-assisted), while building |
+
+All four go through the same SSRF-safe client as Filebin and Uguu (one
+fixed host each, port 443, address checks at dial time, one redirect to
+the same host). Each takes its reference from the service's reply only
+through `refFromURL`: exact host, no port, user, query, fragment or
+escaped path, a fixed prefix and suffix, and a strict pattern for the
+name, checked again before every download. Downloads go through
+`blobReply`: `404` is gone, anything but `200`, a web page or a wrong
+length is unavailable, and the body must be exactly the recorded size.
+Nothing the client sends reaches a URL.
+
+### New attack surface
+
+| Area | Measure | Test |
+|---|---|---|
+| tmpfiles.org: a link read from a web page | Only a `/dl/<digits>.<hex>/<id>/data.bin` link for this very ID, as an attribute value on tmpfiles.org itself or relative; the URL is rebuilt on the fixed host; page read up to 64 KiB | `TestTmpfilesSignedLinkChecked` |
+| A reply that names another host, port, path or name | `refFromURL`, per adapter | `TestTmpfilesReplyChecked`, `TestTempshReplyChecked`, `TestQuaxReplyChecked`, `TestPomf2ReplyChecked`, `*InvalidReference` |
+| qu.ax returning an existing file (dedup by hash) with its own expiry | `duplicate: true` refused | `TestQuaxReplyChecked/duplicate` |
+| qu.ax without the Referer | Redirect to the page = web page = unavailable, never served as the file | `TestQuaxDownloadChecked` |
+| References in logs | Errors carry no URL or name | `TestTmpfilesErrorsHideTheReference`, `*BlockedAddress` (client errors) |
+| Using up a service's limit for everyone (tmpfiles.org: 200 uploads an hour per user) | At most 100 uploads an hour from this server; more get `503` with `Retry-After`, the service stays in use | `TestRemoteHourlyUploadLimit` |
+| Texts promising deletion (as R-1 for Uguu) | Send, upload link creation, upload, management (also after revoking) and delete pages say what the service keeps and for how long; pomf2 as a warning with the risk for passwords | `frontend/tests/storage.test.ts` ("services that cannot delete say so") |
+
+### Choices that bend the services' intent (accepted by the maintainer, 2026-12-10)
+
+- **qu.ax:** the ciphertext is uploaded as `data.7z` to pass the extension
+  list, and downloads carry the file page as Referer to pass the hotlink
+  protection. Neither is a captcha or bot check; both are documented in
+  `docs/storage/quax.md`.
+- **temp.sh:** downloads use the POST its page's button sends.
+- **tmpfiles.org:** downloads use the signed link from the file page.
+- Not done: no captchas, Turnstile, ALTCHA or obfuscated tokens solved, no
+  browser User-Agent.
+- **pomf2.lain.la** refuses Go's default User-Agent; that adapter alone
+  sends `pomf-client/1.0` (protocol name only; not a browser, not another
+  tool, not FileBunny). Decided by the maintainer, 2026-12-10.
+
+### Residual risks
+
+- **No deletion at any of the four.** The ciphertext stays: tmpfiles.org
+  48 hours, temp.sh 3 days, qu.ax 7 days, **pomf2.lain.la permanently**.
+  Health check probes (random bytes) stay as well, at pomf2 for good.
+- **Short public names at temp.sh and qu.ax** (5 letters and digits):
+  others can try names and fetch ciphertext. With a password, a copy in
+  other hands can be attacked offline; the pages advise public keys or
+  long passwords where the copy is permanent.
+- **O-1 / U-01 covered six services**, several with unnamed or private
+  operators, so the risk grew with every operator. Fixed in the same
+  release: see the next section.
+- **Scraping a page (tmpfiles.org)** breaks when the page changes; the
+  health check takes the adapter out of use, nothing is served wrongly.
+- **One server address for all visitors:** a service that blocks it (as
+  pomf2 did for Go's User-Agent) stops working for everyone; the
+  monitoring mails when a service is taken out of use.
+
+## O-1 / U-01 fixed: SHA-256 checked in the browser (2026-12-10)
+
+With six storage services, the maintainer decided to build the cheap fix
+of 2026-12-03 instead of accepting O-1/U-01.
+
+- **Share link:** `#/d/<id>/<sha256>`. The sender's browser hashes the
+  ciphertext while it sends it (`lib/sha256.ts`, incrementally, so a
+  chunked upload holds no more than before) and puts the hash in the
+  fragment; the server never sees it there. The recipient's browser
+  decrypts nothing that does not match, whatever the server or the
+  service returns. The gpg instructions include `sha256sum -c`.
+- **Server-side copy:** the server hashes what it receives and keeps the
+  sum with the file (new column). It goes into the mailed share link and
+  into an upload link's file list, where the owner's browser checks each
+  download before opening or saving it.
+- **Covers** a service (or whoever controls it) that returns another
+  message of the same size, for share links and upload links, and also a
+  blob changed on this server's disk after the upload.
+
+**Residual risks:**
+
+- Links from before v0.13 (`#/d/<id>`) and files stored before it have
+  no sum and are not checked, as before.
+- The sum in a mailed link and in an upload link's list comes from this
+  server: it protects against the service, not against a malicious
+  server, which serves the page anyway.
+- A download that fails the check still counts against the download
+  limit; the recipient asks the sender again.
+- `curl` users must run the `sha256sum` line themselves.
+- Origin ("is this from the sender") still needs a sender signature.
 
 ## Scanner reconciliation (2026-11-27)
 

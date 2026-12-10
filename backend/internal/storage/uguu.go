@@ -1,12 +1,10 @@
 package storage
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -83,24 +81,16 @@ type uguuReply struct {
 // Uguu takes no checksum; the reply must name a file of the right size on
 // one of the file hosts.
 func (u *Uguu) Upload(ctx context.Context, r io.Reader, size int64, _ [32]byte) (string, error) {
-	var head bytes.Buffer
-	mw := multipart.NewWriter(&head)
-	if _, err := mw.CreateFormFile("files[]", "data.bin"); err != nil {
+	body, length, contentType, err := formBody(nil, "files[]", "data.bin", r, size)
+	if err != nil {
 		return "", err
 	}
-	prefix := bytes.Clone(head.Bytes())
-	head.Reset()
-	if err := mw.Close(); err != nil {
-		return "", err
-	}
-	body := io.MultiReader(bytes.NewReader(prefix), io.LimitReader(r, size), &head)
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://"+u.domain+"/upload", body)
 	if err != nil {
 		return "", err
 	}
-	req.ContentLength = int64(len(prefix)) + size + int64(head.Len())
-	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.ContentLength = length
+	req.Header.Set("Content-Type", contentType)
 	resp, err := u.http.Do(req)
 	if err != nil {
 		return "", unavailable(err)
@@ -165,21 +155,7 @@ func (u *Uguu) Download(ctx context.Context, ref string, size int64) (io.ReadClo
 	if err != nil {
 		return nil, unavailable(err)
 	}
-	switch {
-	case resp.StatusCode == http.StatusNotFound:
-		drain(resp.Body)
-		return nil, ErrNotFound
-	case resp.StatusCode != http.StatusOK:
-		drain(resp.Body)
-		return nil, fmt.Errorf("%w: download status %d", ErrUnavailable, resp.StatusCode)
-	case isHTML(resp.Header.Get("Content-Type")):
-		drain(resp.Body)
-		return nil, fmt.Errorf("%w: got a web page instead of the file", ErrUnavailable)
-	case resp.ContentLength >= 0 && resp.ContentLength != size:
-		drain(resp.Body)
-		return nil, fmt.Errorf("%w: %w", ErrUnavailable, errSize)
-	}
-	return &exactReader{r: resp.Body, left: size}, nil
+	return blobReply(resp, size)
 }
 
 // Delete implements Remote. Uguu cannot delete a file; it expires 3 hours

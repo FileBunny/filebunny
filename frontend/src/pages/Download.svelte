@@ -1,12 +1,16 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ApiError, download, fileInfo, fileUrl, type FileInfo } from '../lib/api.ts';
+  import { matchesSum } from '../lib/checksum.ts';
   import { messageInfo } from '../lib/crypto.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
   import Decrypt from '../components/Decrypt.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
 
-  let { id }: { id: string } = $props();
+  // sum: the SHA-256 from the link ('' in links from before v0.13). The
+  // file is only decrypted if it matches: the server or the external
+  // service that keeps it could otherwise hand over another message.
+  let { id, sum }: { id: string; sum: string } = $props();
 
   let info = $state<FileInfo | null | undefined>(undefined); // undefined: loading
   let ciphertext = $state.raw<Uint8Array | null>(null);
@@ -27,6 +31,12 @@
     error = '';
     try {
       const data = await download(id, (n) => (received = n));
+      if (sum && !(await matchesSum(data, sum))) {
+        ciphertext = null;
+        error =
+          'This is not the file of this link: it was changed after it was sent. It was not decrypted. Ask the sender to send it again.';
+        return;
+      }
       opensWith = await messageInfo(data);
       ciphertext = data;
     } catch (err) {
@@ -73,8 +83,15 @@
     <details>
       <summary>Download and decrypt with gpg instead</summary>
       <p class="note">This also uses up a download.</p>
-      <pre>curl -fo message.gpg {fileUrl(id)}
+      {#if sum}
+        <pre>curl -fo message.gpg {fileUrl(id)}
+echo "{sum}  message.gpg" | sha256sum -c
 gpg --decrypt message.gpg > decrypted</pre>
+        <p class="note">Only decrypt if sha256sum says OK: otherwise the file was changed after it was sent.</p>
+      {:else}
+        <pre>curl -fo message.gpg {fileUrl(id)}
+gpg --decrypt message.gpg > decrypted</pre>
+      {/if}
       <p class="note">
         <code>gpg --list-packets message.gpg</code> shows the original file name (<code>name=…</code>) after you
         enter the password or key.

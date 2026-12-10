@@ -67,7 +67,8 @@ func TestNotify(t *testing.T) {
 	for _, want := range []string{
 		"Subject: Your file link from FileBunny\r\n",
 		"Here is the link to the file sent to you:\r\n",
-		"https://filebunny.example/#/d/" + up.ID + "\r\n",
+		// The SHA-256 of what was uploaded ("x"), for the browser to check.
+		"https://filebunny.example/#/d/" + up.ID + "/2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881\r\n",
 		"until 29 October 2026, 12:00 UTC, 5 times.",
 		"https://filebunny.example/#/block/",
 		"List-Unsubscribe: <https://filebunny.example/api/v1/mail/block/",

@@ -161,7 +161,7 @@ can log in: set `ansible_user` to it.
 Then deploy a release with `scripts/deploy.sh --host admin@server vX.Y.Z`.
 
 The playbook writes `/opt/filebunny/.env` from the inventory. Its own
-variables are lowercase (`filebunny_max_total_size`, `filebunny_filebin`, `filebunny_uguu`,
+variables are lowercase (`filebunny_max_total_size`, `filebunny_filebin`, `filebunny_uguu`, `filebunny_tmpfiles`, `filebunny_tempsh`, `filebunny_quax`, `filebunny_pomf2`,
 ...); any other `FILEBUNNY_*` setting goes under `filebunny_env` with its
 name as in the table below; the playbook refuses other names there, and
 the settings that have their own variable. A `FILEBUNNY_*` name directly
@@ -234,6 +234,10 @@ backend (and the two marked "Caddy only" to Caddy) with defaults.
 | `FILEBUNNY_INBOX_MAX_SIZE` | `104857600` | Max combined size of the uploads to one link, in bytes (100 MiB) |
 | `FILEBUNNY_FILEBIN` | `false` | Offer this storage adapter through this server; see [storage/filebin.md](storage/filebin.md). Each adapter has its own switch and page in [storage/](storage/) |
 | `FILEBUNNY_UGUU` | `false` | Offer Uguu through this server, for share links only (at most 2 hours; it cannot delete); see [storage/uguu.md](storage/uguu.md) |
+| `FILEBUNNY_TMPFILES` | `false` | Offer tmpfiles.org through this server, for share links only (at most 47 hours, 100 uploads an hour; it cannot delete); see [storage/tmpfiles.md](storage/tmpfiles.md) |
+| `FILEBUNNY_TEMPSH` | `false` | Offer temp.sh through this server, for share links only (at most 2 days; it cannot delete); see [storage/tempsh.md](storage/tempsh.md) |
+| `FILEBUNNY_QUAX` | `false` | Offer qu.ax through this server (at most 6 days; it cannot delete; uploads as `.7z`, downloads with a qu.ax Referer); see [storage/quax.md](storage/quax.md) |
+| `FILEBUNNY_POMF2` | `false` | Offer pomf2.lain.la through this server. **It keeps every file permanently**; see [storage/pomf2.md](storage/pomf2.md) |
 | `FILEBUNNY_PROXY_DAILY_BYTES` | `53687091200` (50 GiB) | Traffic to and from external storage per UTC day, per service; beyond it uploads and downloads there get `503` |
 | `FILEBUNNY_SMTP_FILE` | `/run/secrets/smtp` in Compose | JSON file with the sender address and the SMTP relays; see [E-mail](#e-mail). No file or no relays: no e-mail |
 | `FILEBUNNY_PUBLIC_URL` | `https://$FILEBUNNY_DOMAIN` in Compose | The site's address for links in mails; required when e-mail is on |
@@ -442,7 +446,10 @@ FileBunny stores no IP addresses. Keep it that way on your server:
   under its own terms.
 - External storage through the server shows the service only your
   server's address. The direct route shows it the visitor's address; the
-  page says so before anything is sent.
+  page says so before anything is sent. Most services cannot delete: the
+  ciphertext stays there after FileBunny stops handing it out, at
+  pomf2.lain.la permanently. Switch on only those whose retention you
+  accept for your users.
 
 ## Updates
 
@@ -493,7 +500,7 @@ docker exec filebunny-backend-1 /filebunny info   'https://filebunny.eu/#/d/<id>
 docker exec filebunny-backend-1 /filebunny remove 'https://filebunny.eu/#/d/<id>'
 ```
 
-Both take file ids, share links (`#/d/<id>`) and upload links
+Both take file ids, share links (`#/d/<id>`, with or without `/<sha256>`) and upload links
 (`#/u/<id>/<fingerprint>`); `remove` on an upload link removes the link
 with all its files. Links with a secret token (management and delete
 links) are refused, so the token stays out of the shell history: give
