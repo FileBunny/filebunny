@@ -900,8 +900,10 @@ Nothing the client sends reaches a URL.
 - **temp.sh:** downloads use the POST its page's button sends.
 - **tmpfiles.org:** downloads use the signed link from the file page.
 - Not done: no captchas, Turnstile, ALTCHA or obfuscated tokens solved, no
-  browser User-Agent. pomf2.lain.la refuses Go's default User-Agent; the
-  adapter keeps it and stays out of use until the maintainer decides.
+  browser User-Agent.
+- **pomf2.lain.la** refuses Go's default User-Agent; that adapter alone
+  sends `pomf-client/1.0` (protocol name only; not a browser, not another
+  tool, not FileBunny). Decided by the maintainer, 2026-12-10.
 
 ### Residual risks
 
@@ -920,7 +922,7 @@ Nothing the client sends reaches a URL.
 - **Scraping a page (tmpfiles.org)** breaks when the page changes; the
   health check takes the adapter out of use, nothing is served wrongly.
 - **One server address for all visitors:** a service that blocks it (as
-  pomf2 does for Go's User-Agent) stops working for everyone; the
+  pomf2 did for Go's User-Agent) stops working for everyone; the
   monitoring mails when a service is taken out of use.
 
 ## Scanner reconciliation (2026-11-27)

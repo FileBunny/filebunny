@@ -43,11 +43,11 @@ The Pomf API (as in [Pomf Tools](https://pomf2.lain.la/tools.html)), seen
 The name must be 6 to 16 letters and digits (8 seen) at exactly
 `https://pomf2.lain.la/f/<name>.bin`; checked again before every download.
 
-**Known issue (2026-12-10):** the upload answers `403` to Go's default
-User-Agent (`Go-http-client/2.0`) and to an empty one; `curl` gets
-through. FileBunny sends Go's default (it never claims to be a browser or
-names itself), so the health check fails and the adapter stays out of use
-until this is resolved.
+**User-Agent:** the service answers `403` to Go's default User-Agent
+(`Go-http-client/2.0`) and to an empty one (seen 2026-12-10). This adapter
+alone sends `pomf-client/1.0`: it names the protocol, and neither claims
+to be a browser or another tool nor names FileBunny. Every other adapter
+sends Go's default.
 
 ## Limits and health
 

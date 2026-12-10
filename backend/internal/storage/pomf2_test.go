@@ -29,13 +29,15 @@ type fakePomf2 struct {
 	html bool
 	// big makes the upload reply larger than any reply may be.
 	big bool
-	// field and filename of the last upload.
+	// field and filename of the last upload, and the User-Agents seen.
 	field, filename string
+	agents          []string
 }
 
 func (f *fakePomf2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.agents = append(f.agents, r.UserAgent())
 	if r.Host != "pomf2.lain.la" {
 		w.WriteHeader(http.StatusMisdirectedRequest)
 		return
@@ -126,6 +128,12 @@ func TestPomf2RoundTrip(t *testing.T) {
 	rc.Close()
 	if err != nil || string(data) != "ciphertext" {
 		t.Fatalf("download %q, %v", data, err)
+	}
+	// Its own User-Agent on every request, never Go's default.
+	for _, ua := range fake.agents {
+		if ua != pomf2UserAgent {
+			t.Errorf("User-Agent %q, want %q", ua, pomf2UserAgent)
+		}
 	}
 	// Permanent storage: Delete succeeds, the file stays.
 	if err := a.Delete(t.Context(), ref); err != nil {

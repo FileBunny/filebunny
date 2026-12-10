@@ -13,6 +13,11 @@ import (
 // pomf2Domain is the Pomf clone at lain.la; uploads and files share it.
 const pomf2Domain = "pomf2.lain.la"
 
+// pomf2UserAgent is sent instead of Go's default, which pomf2.lain.la
+// refuses (403, seen 2026-12-10). It names the protocol only: not a
+// browser, not another tool, not FileBunny (decision of the maintainer).
+const pomf2UserAgent = "pomf-client/1.0"
+
 // pomf2Ref is the form of a reference: the name the service gave out (8
 // lowercase letters and digits seen), without the .bin it serves it under.
 var pomf2Ref = regexp.MustCompile(`^[A-Za-z0-9]{6,16}$`)
@@ -71,6 +76,7 @@ func (p *Pomf2) Upload(ctx context.Context, r io.Reader, size int64, _ [32]byte)
 	}
 	req.ContentLength = length
 	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("User-Agent", pomf2UserAgent)
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return "", unavailable(err)
@@ -106,6 +112,7 @@ func (p *Pomf2) Download(ctx context.Context, ref string, size int64) (io.ReadCl
 	if err != nil {
 		return nil, err
 	}
+	req.Header.Set("User-Agent", pomf2UserAgent)
 	resp, err := p.http.Do(req)
 	if err != nil {
 		return nil, unavailable(err)
