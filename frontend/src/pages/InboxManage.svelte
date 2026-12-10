@@ -17,6 +17,7 @@
   } from '../lib/api.ts';
   import { decrypt, KeyError, readPrivateKey, readPublicKeys, type Decrypted } from '../lib/crypto.ts';
   import { uploadLink } from '../lib/route.ts';
+  import { cannotDelete, keptUntil, storageByName } from '../lib/storage.ts';
   import { copyText, formatBytes, formatDate } from '../lib/format.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
@@ -30,6 +31,11 @@
   let revoked = $state(false);
   let confirmRevoke = $state(false);
   let confirmDelete = $state('');
+  // A service the uploads are kept at that cannot delete them.
+  const keeper = $derived.by(() => {
+    const s = status?.storage ? storageByName(status.storage) : undefined;
+    return s && cannotDelete(s) ? s : undefined;
+  });
 
   // The private key, unlocked once for all files.
   let keyInput = $state('');
@@ -176,6 +182,12 @@
 
 {#if revoked}
   <p class="ok">The upload link is revoked and everything it received is deleted.</p>
+  {#if keeper}
+    <p class="note">
+      FileBunny no longer hands out what was kept at {keeper.short}, but {keeper.short} cannot delete files: the
+      encrypted copies stay there {keptUntil(keeper)}; only this server knows where.
+    </p>
+  {/if}
 {:else if gone}
   <p>This upload link does not exist any more, or this management link is wrong.</p>
 {:else if !status}
@@ -193,6 +205,13 @@
   </p>
   {#if link && status.open}
     <CopyField label="Upload link to share" value={link} />
+  {/if}
+
+  {#if keeper}
+    <p class="note">
+      Uploads are kept at {keeper.short}, which cannot delete files. Deleting here, or revoking the link, stops
+      FileBunny from handing them out; the encrypted copies stay at {keeper.short} {keptUntil(keeper)}.
+    </p>
   {/if}
 
   <section class="recipients" aria-labelledby="received-title">

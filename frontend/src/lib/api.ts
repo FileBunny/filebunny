@@ -431,6 +431,8 @@ export type InboxStatus = {
   bytes: number;
   maxBytes: number;
   files: InboxFile[];
+  /** The external service uploads are kept at; undefined for this server. */
+  storage?: string;
 };
 
 /** Registers an armored public key as an upload link. */
@@ -503,6 +505,7 @@ export async function inboxStatus(id: string, token: string): Promise<InboxStatu
     bytes: number;
     max_bytes: number;
     files: { id: string; size: number; received_at: string; expires_at: string }[];
+    storage?: string;
   };
   return {
     expiresAt: new Date(r.expires_at),
@@ -512,6 +515,7 @@ export async function inboxStatus(id: string, token: string): Promise<InboxStatu
     bytes: r.bytes,
     maxBytes: r.max_bytes,
     files: r.files.map((f) => ({ id: f.id, size: f.size, receivedAt: new Date(f.received_at), expiresAt: new Date(f.expires_at) })),
+    storage: r.storage,
   };
 }
 

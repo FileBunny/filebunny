@@ -19,7 +19,9 @@
   </li>
 </ul>
 <p>
-  Files are deleted when they expire (at most 7 days) or after their last allowed download. There are no accounts.
+  Files are deleted when they expire (at most 7 days) or after their last allowed download. Some external storage
+  services cannot delete files and keep the encrypted copy longer, some permanently; the page says so when you choose
+  one. There are no accounts.
 </p>
 
 <h2>What it protects against</h2>
