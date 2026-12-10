@@ -42,6 +42,13 @@ type Remote interface {
 	Delete(ctx context.Context, ref string) error
 }
 
+// HourlyLimited is a Remote whose service takes only so many uploads an
+// hour from one client. This server is one client for all its visitors,
+// so it counts uploads there and refuses more as busy.
+type HourlyLimited interface {
+	MaxUploadsPerHour() int
+}
+
 // NewRef returns a random reference of 128 bits, as lowercase hex (the
 // most widely accepted form for names at external services).
 func NewRef() string {

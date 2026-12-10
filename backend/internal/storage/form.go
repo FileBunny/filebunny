@@ -6,6 +6,9 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
 )
 
 // field is a text field of a multipart form.
@@ -55,4 +58,24 @@ func blobReply(resp *http.Response, size int64) (io.ReadCloser, error) {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, errSize)
 	}
 	return &exactReader{r: resp.Body, left: size}, nil
+}
+
+// refFromURL accepts only https://<host><prefix><name><suffix>, without
+// port, user, query or fragment, where name matches pattern, and returns
+// name. A service's reply decides the reference, so nothing else of it
+// may reach a later URL.
+func refFromURL(raw, host, prefix, suffix string, pattern *regexp.Regexp) (string, bool) {
+	got, err := url.Parse(raw)
+	if err != nil || got.Scheme != "https" || got.Host != host || got.User != nil || got.RawQuery != "" ||
+		got.ForceQuery || got.Fragment != "" || got.Opaque != "" || got.RawPath != "" {
+		return "", false
+	}
+	name, ok := strings.CutPrefix(got.Path, prefix)
+	if !ok {
+		return "", false
+	}
+	if name, ok = strings.CutSuffix(name, suffix); !ok || !pattern.MatchString(name) {
+		return "", false
+	}
+	return name, true
 }
