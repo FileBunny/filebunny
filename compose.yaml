@@ -36,6 +36,12 @@ services:
       # External storage at uguu.se through this server, share links only
       # (docs/storage/uguu.md).
       FILEBUNNY_UGUU: ${FILEBUNNY_UGUU:-false}
+      # tmpfiles.org, temp.sh (share links only), qu.ax, and pomf2.lain.la,
+      # which keeps files permanently (docs/storage/).
+      FILEBUNNY_TMPFILES: ${FILEBUNNY_TMPFILES:-false}
+      FILEBUNNY_TEMPSH: ${FILEBUNNY_TEMPSH:-false}
+      FILEBUNNY_QUAX: ${FILEBUNNY_QUAX:-false}
+      FILEBUNNY_POMF2: ${FILEBUNNY_POMF2:-false}
       FILEBUNNY_PROXY_DAILY_BYTES: ${FILEBUNNY_PROXY_DAILY_BYTES:-53687091200}
       # E-mail: relays and passwords come from the smtp secret, never from
       # the environment. The default file has no relays: mail off.

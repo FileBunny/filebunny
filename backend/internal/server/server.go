@@ -92,6 +92,20 @@ func New(cfg config.Config, st *store.Store, log *slog.Logger) *Server {
 		// Not for upload links: Uguu keeps files for 3 hours only.
 		s.addRemote(storage.NewUguu(), false)
 	}
+	// Upload links only where a file is kept for at least 6 days, as at
+	// Filebin: an owner may look later.
+	if cfg.Tmpfiles {
+		s.addRemote(storage.NewTmpfiles(), false)
+	}
+	if cfg.Tempsh {
+		s.addRemote(storage.NewTempsh(), false)
+	}
+	if cfg.Quax {
+		s.addRemote(storage.NewQuax(), true)
+	}
+	if cfg.Pomf2 {
+		s.addRemote(storage.NewPomf2(), true)
+	}
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("POST /api/v1/files", s.handleUpload)
 	s.mux.HandleFunc("GET /api/v1/files/{id}", s.handleDownload)

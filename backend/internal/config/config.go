@@ -54,6 +54,10 @@ type Config struct {
 	// Uguu offers uguu.se as external storage for share links (not for
 	// upload links: it keeps files for 3 hours). Off by default.
 	Uguu bool
+	// Tmpfiles, Tempsh, Quax and Pomf2 offer tmpfiles.org, temp.sh, qu.ax
+	// and pomf2.lain.la (docs/storage/). None can delete; pomf2 keeps files
+	// permanently. Off by default.
+	Tmpfiles, Tempsh, Quax, Pomf2 bool
 	// ProxyDailyBytes caps the bytes sent to and fetched from external
 	// storage per day (UTC), server-wide: the server carries that traffic
 	// twice, and the VPS has a traffic budget.
@@ -244,6 +248,10 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		{"FILEBUNNY_WKD_PROXY", &c.WKDProxy},
 		{"FILEBUNNY_FILEBIN", &c.Filebin},
 		{"FILEBUNNY_UGUU", &c.Uguu},
+		{"FILEBUNNY_TMPFILES", &c.Tmpfiles},
+		{"FILEBUNNY_TEMPSH", &c.Tempsh},
+		{"FILEBUNNY_QUAX", &c.Quax},
+		{"FILEBUNNY_POMF2", &c.Pomf2},
 		{"FILEBUNNY_RATE_LIMITS", &c.RateLimits},
 	}
 	for _, b := range bools {

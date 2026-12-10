@@ -19,6 +19,10 @@ all:
       # filebunny_max_total_size: 10737418240   # 10 GiB on a 25 GB disk
       # filebunny_filebin: true             # Filebin through this server; read docs/storage/filebin.md
       # filebunny_uguu: true                # Uguu through this server; read docs/storage/uguu.md
+      # filebunny_tmpfiles: true            # tmpfiles.org; read docs/storage/tmpfiles.md
+      # filebunny_tempsh: true              # temp.sh; read docs/storage/tempsh.md
+      # filebunny_quax: true                # qu.ax; read docs/storage/quax.md
+      # filebunny_pomf2: true               # pomf2.lain.la, keeps files permanently; read docs/storage/pomf2.md
       # filebunny_env: {FILEBUNNY_MAX_DOWNLOADS: "50"}   # other FILEBUNNY_* settings, names as in docs/self-hosting.md
       # During a closed test: only these addresses reach the site (80/443).
       # Empty (the default): open to everyone.
