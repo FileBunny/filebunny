@@ -500,7 +500,7 @@ docker exec filebunny-backend-1 /filebunny info   'https://filebunny.eu/#/d/<id>
 docker exec filebunny-backend-1 /filebunny remove 'https://filebunny.eu/#/d/<id>'
 ```
 
-Both take file ids, share links (`#/d/<id>`) and upload links
+Both take file ids, share links (`#/d/<id>`, with or without `/<sha256>`) and upload links
 (`#/u/<id>/<fingerprint>`); `remove` on an upload link removes the link
 with all its files. Links with a secret token (management and delete
 links) are refused, so the token stays out of the shell history: give

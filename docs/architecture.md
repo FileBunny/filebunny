@@ -69,7 +69,7 @@ recipients who use OpenPGP.js or Sequoia instead of gpg 2.4.
 ## Frontend
 
 Svelte without a router library. Routes live in the URL fragment
-(`#/d/<id>`, `#/delete/<id>/<token>`), so the same links work on the site
+(`#/d/<id>/<sha256>`, `#/delete/<id>/<token>`), so the same links work on the site
 and in the single HTML file opened from `file://`, and the fragment (with
 the delete token) is never sent to the server. The app is built as one
 script and one stylesheet, without lazy-loaded chunks or workers, so
@@ -263,7 +263,10 @@ chooses:
 - **On FileBunny** (default).
 - **Through FileBunny:** the server receives the ciphertext as usual
   (single or chunked), sends it on with its SHA-256 and drops its local
-  copy. Downloads are fetched from the service and streamed; download
+  copy. The share link carries the SHA-256 the sender's browser took of
+  the ciphertext; the recipient's browser decrypts nothing that does not
+  match (for upload links the owner's browser checks against the sum the
+  server kept), so a service cannot hand over another message. Downloads are fetched from the service and streamed; download
   limit, expiry and delete link work as for local files. The service sees
   only this server. The blob is named by a server-generated random
   reference, or by the name the service returns (most adapters), checked against a

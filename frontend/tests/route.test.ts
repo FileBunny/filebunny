@@ -5,21 +5,24 @@ import { deleteLink, filebinLink, manageLink, parseRoute, shareLink, uploadLink 
 
 const id = 'bXqU3xr4yS2NwJ0qkJ8W4A';
 const token = 'OQaeFws2C8_yPR0PH6IIJP0vrUBbycKlesYhrODkODM';
+const sum = '2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881';
 
 test('routes', () => {
   assert.deepEqual(parseRoute(''), { page: 'send' });
   assert.deepEqual(parseRoute('#/'), { page: 'send' });
-  assert.deepEqual(parseRoute(`#/d/${id}`), { page: 'download', id });
+  // Links from before v0.13 have no SHA-256.
+  assert.deepEqual(parseRoute(`#/d/${id}`), { page: 'download', id, sum: '' });
+  assert.deepEqual(parseRoute(`#/d/${id}/${sum}`), { page: 'download', id, sum });
   assert.deepEqual(parseRoute(`#/delete/${id}/${token}`), { page: 'delete', id, token });
-  for (const bad of [`#/d/${id}x`, '#/d/../../etc', `#/delete/${id}`, '#/other', `#/d/${id}/`]) {
+  for (const bad of [`#/d/${id}x`, '#/d/../../etc', `#/delete/${id}`, '#/other', `#/d/${id}/`, `#/d/${id}/${sum.toUpperCase()}`, `#/d/${id}/${sum}0`, `#/d/${id}/${sum.slice(1)}`]) {
     assert.deepEqual(parseRoute(bad), { page: 'not-found' }, bad);
   }
 });
 
 test('links round trip', () => {
   const base = 'https://filebunny.eu';
-  assert.equal(shareLink(base, id), `https://filebunny.eu/#/d/${id}`);
-  assert.deepEqual(parseRoute(new URL(shareLink(base, id)).hash), { page: 'download', id });
+  assert.equal(shareLink(base, id, sum), `https://filebunny.eu/#/d/${id}/${sum}`);
+  assert.deepEqual(parseRoute(new URL(shareLink(base, id, sum)).hash), { page: 'download', id, sum });
   assert.deepEqual(parseRoute(new URL(deleteLink(base, id, token)).hash), { page: 'delete', id, token });
 });
 

@@ -2,6 +2,7 @@
 // ciphertext.
 
 import { solve, type Challenge, type PowAction } from './pow.ts';
+import { Sha256 } from './sha256.ts';
 
 /**
  * Where the API lives. Empty means the same origin as the page; the
@@ -56,6 +57,8 @@ export type Uploaded = {
   size: number;
   expiresAt: Date;
   maxDownloads: number;
+  /** SHA-256 of the ciphertext as sent (lowercase hex), for the share link. */
+  sha256: string;
 };
 
 export type FileInfo = {
@@ -82,8 +85,9 @@ export async function upload(
   onWork?: Work,
 ): Promise<Uploaded> {
   const query = limitsQuery(limits);
-  const done = await send(ciphertext, `/api/v1/files?${query}`, `/api/v1/uploads?${query}`, onProgress, signal, onWork);
-  return toUploaded(done as Parameters<typeof toUploaded>[0]);
+  const hash = new Sha256();
+  const done = await send(ciphertext, `/api/v1/files?${query}`, `/api/v1/uploads?${query}`, onProgress, signal, onWork, hash);
+  return { ...toUploaded(done as Parameters<typeof toUploaded>[0]), sha256: hash.hex() };
 }
 
 /**
@@ -158,9 +162,10 @@ async function send(
   onProgress: Progress,
   signal?: AbortSignal,
   onWork?: Work,
+  hash?: Sha256,
 ): Promise<unknown> {
   const reader = ciphertext.getReader();
-  const chunks = new Chunker(reader);
+  const chunks = new Chunker(reader, hash);
   try {
     const first = await chunks.next();
     // After the first chunk: encrypting it gives a running start, and a
@@ -246,9 +251,12 @@ async function sendChunk(
 class Chunker {
   private rest: Uint8Array | null = null;
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  /** Hashes every byte as it is chunked, so nothing is kept for it. */
+  private readonly hash?: Sha256;
 
-  constructor(reader: ReadableStreamDefaultReader<Uint8Array>) {
+  constructor(reader: ReadableStreamDefaultReader<Uint8Array>, hash?: Sha256) {
     this.reader = reader;
+    this.hash = hash;
   }
 
   /** The next chunk; done is true when the stream has ended. */
@@ -267,6 +275,7 @@ class Chunker {
         this.rest = value.subarray(chunkSize - size);
         value = value.subarray(0, chunkSize - size);
       }
+      this.hash?.update(value);
       parts.push(value);
       size += value.length;
       if (size === chunkSize) return { chunk: new Blob(parts as BlobPart[]), done: false };
@@ -421,7 +430,8 @@ export type InboxInfo = {
   storage?: string;
 };
 
-export type InboxFile = { id: string; size: number; receivedAt: Date; expiresAt: Date };
+/** sha256: of the ciphertext as the server received it; '' for files from before v0.13. */
+export type InboxFile = { id: string; size: number; receivedAt: Date; expiresAt: Date; sha256: string };
 
 export type InboxStatus = {
   expiresAt: Date;
@@ -504,7 +514,7 @@ export async function inboxStatus(id: string, token: string): Promise<InboxStatu
     max_uploads: number;
     bytes: number;
     max_bytes: number;
-    files: { id: string; size: number; received_at: string; expires_at: string }[];
+    files: { id: string; size: number; received_at: string; expires_at: string; sha256?: string }[];
     storage?: string;
   };
   return {
@@ -514,7 +524,13 @@ export async function inboxStatus(id: string, token: string): Promise<InboxStatu
     maxUploads: r.max_uploads,
     bytes: r.bytes,
     maxBytes: r.max_bytes,
-    files: r.files.map((f) => ({ id: f.id, size: f.size, receivedAt: new Date(f.received_at), expiresAt: new Date(f.expires_at) })),
+    files: r.files.map((f) => ({
+      id: f.id,
+      size: f.size,
+      receivedAt: new Date(f.received_at),
+      expiresAt: new Date(f.expires_at),
+      sha256: f.sha256 ?? '',
+    })),
     storage: r.storage,
   };
 }
@@ -588,7 +604,7 @@ function toUploaded(r: {
   size: number;
   expires_at: string;
   max_downloads?: number;
-}): Uploaded {
+}): Omit<Uploaded, 'sha256'> {
   return {
     id: r.id,
     deleteToken: r.delete_token,

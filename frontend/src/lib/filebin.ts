@@ -11,6 +11,9 @@
 // Filebin's CORS answer does not allow. So the link also carries the
 // SHA-256 of the ciphertext, and nothing is decrypted that does not match.
 import { maxCiphertext, readBody } from './api.ts';
+import { sha256Hex } from './checksum.ts';
+
+export { matchesSum, sha256Hex, sumPattern } from './checksum.ts';
 
 /** Keep in sync with connect-src in deploy/Caddyfile and vite.config.ts. */
 export const filebinOrigin = 'https://filebin.net';
@@ -18,8 +21,6 @@ export const filebinOrigin = 'https://filebin.net';
 /** 128 random bits as lowercase hex, as the server names its bins. */
 export const binPattern = /^[0-9a-f]{32}$/;
 
-/** SHA-256 of the ciphertext as lowercase hex, as it goes into the link. */
-export const sumPattern = /^[0-9a-f]{64}$/;
 
 /** About how long Filebin keeps a bin, for the page texts. */
 export const filebinKeepsDays = 7;
@@ -35,18 +36,6 @@ export function filebinFileUrl(bin: string): string {
   return `${filebinOrigin}/${bin}/data.bin`;
 }
 
-export async function sha256Hex(data: Blob | Uint8Array): Promise<string> {
-  // Never a SharedArrayBuffer here (no cross-origin isolation); no copy of
-  // up to 100 MiB just for the type.
-  const bytes = data instanceof Blob ? await data.arrayBuffer() : (data as Uint8Array<ArrayBuffer>);
-  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  return Array.from(sum, (x) => x.toString(16).padStart(2, '0')).join('');
-}
-
-/** Whether data is the file the link was made for. */
-export async function matchesSum(data: Uint8Array, sum: string): Promise<boolean> {
-  return sumPattern.test(sum) && (await sha256Hex(data)) === sum;
-}
 
 /** Seams for tests; the default is the real thing. */
 export type Deps = { fetch?: typeof fetch };

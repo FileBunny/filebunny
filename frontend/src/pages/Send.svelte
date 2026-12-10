@@ -328,7 +328,7 @@
 {:else if result}
   <section class="card done">
     <h1>Encrypted and uploaded</h1>
-    <CopyField primary label="Share link" value={shareLink(siteBase(), result.id)} />
+    <CopyField primary label="Share link" value={shareLink(siteBase(), result.id, result.sha256)} />
     {#if mode === 'password'}
       <p class="note">
         The link does not contain the password. Send the password through a different channel, for example by phone or

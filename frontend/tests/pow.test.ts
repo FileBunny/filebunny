@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { leadingZeroBits, sha256 } from '../src/lib/sha256.ts';
+import { leadingZeroBits, Sha256, sha256 } from '../src/lib/sha256.ts';
 import { solve } from '../src/lib/pow.ts';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
@@ -47,4 +47,25 @@ test('solve can be canceled', async () => {
   const c = new AbortController();
   c.abort();
   await assert.rejects(solve({ challenge: 'x', bits: 40 }, c.signal));
+});
+
+test('Sha256 in parts matches node for any split', () => {
+  const data = new Uint8Array(300_000);
+  for (let i = 0; i < data.length; i++) data[i] = (i * 2654435761) >>> 24;
+  const want = createHash('sha256').update(data).digest('hex');
+  for (const sizes of [[data.length], [1, 63, 64, 65], [55, 56, 57], [100_000, 7], [4096]]) {
+    const h = new Sha256();
+    let off = 0;
+    for (let i = 0; off < data.length; i++) {
+      const n = Math.min(sizes[i % sizes.length]!, data.length - off);
+      h.update(data.subarray(off, off + n));
+      off += n;
+    }
+    assert.equal(h.hex(), want, `parts ${sizes}`);
+  }
+  for (let len = 0; len < 200; len++) {
+    const d = data.subarray(0, len);
+    assert.equal(new Sha256().update(d).hex(), createHash('sha256').update(d).digest('hex'), `length ${len}`);
+  }
+  assert.equal(new Sha256().update(new Uint8Array(0)).hex(), createHash('sha256').digest('hex'));
 });

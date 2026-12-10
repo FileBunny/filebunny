@@ -1,6 +1,8 @@
-// SHA-256 (FIPS 180-4), synchronous, for the proof of work only: WebCrypto
-// is asynchronous per call, far too slow for hundreds of thousands of tiny
-// hashes. Not for anything secret; it makes no constant-time claims.
+// SHA-256 (FIPS 180-4), synchronous. For the proof of work (WebCrypto is
+// asynchronous per call, far too slow for hundreds of thousands of tiny
+// hashes) and, incrementally (Sha256), for the ciphertext of an upload while
+// it is sent in chunks (WebCrypto cannot hash in parts). Not for anything
+// secret; it makes no constant-time claims.
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01,
@@ -16,7 +18,7 @@ const H0 = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x51
 const w = new Uint32Array(64);
 const h = new Uint32Array(8);
 
-function block(data: Uint8Array, off: number): void {
+function block(data: Uint8Array, off: number, h: Uint32Array): void {
   for (let i = 0; i < 16; i++) {
     const j = off + i * 4;
     w[i] = (data[j]! << 24) | (data[j + 1]! << 16) | (data[j + 2]! << 8) | data[j + 3]!;
@@ -57,7 +59,7 @@ function block(data: Uint8Array, off: number): void {
 export function sha256(data: Uint8Array): Uint8Array {
   h.set(H0);
   const full = data.length - (data.length % 64);
-  for (let off = 0; off < full; off += 64) block(data, off);
+  for (let off = 0; off < full; off += 64) block(data, off, h);
   // The rest, 0x80, zeros and the length in bits: one or two blocks.
   const rest = data.length - full;
   const tail = new Uint8Array(rest < 56 ? 64 : 128);
@@ -70,16 +72,63 @@ export function sha256(data: Uint8Array): Uint8Array {
   tail[n - 3] = (bits >>> 16) & 0xff;
   tail[n - 2] = (bits >>> 8) & 0xff;
   tail[n - 1] = bits & 0xff;
-  for (let off = 0; off < n; off += 64) block(tail, off);
+  for (let off = 0; off < n; off += 64) block(tail, off, h);
+  return wordsToBytes(h);
+}
+
+function wordsToBytes(state: Uint32Array): Uint8Array {
   const out = new Uint8Array(32);
   for (let i = 0; i < 8; i++) {
-    const v = h[i]!;
+    const v = state[i]!;
     out[i * 4] = v >>> 24;
     out[i * 4 + 1] = (v >>> 16) & 0xff;
     out[i * 4 + 2] = (v >>> 8) & 0xff;
     out[i * 4 + 3] = v & 0xff;
   }
   return out;
+}
+
+/** SHA-256 over data given in parts: update() as often as needed, then hex(). */
+export class Sha256 {
+  private readonly state = new Uint32Array(H0);
+  private readonly buf = new Uint8Array(64);
+  private buffered = 0;
+  private length = 0;
+
+  update(data: Uint8Array): this {
+    let off = 0;
+    this.length += data.length;
+    if (this.buffered > 0) {
+      const take = Math.min(64 - this.buffered, data.length);
+      this.buf.set(data.subarray(0, take), this.buffered);
+      this.buffered += take;
+      off = take;
+      if (this.buffered < 64) return this;
+      block(this.buf, 0, this.state);
+      this.buffered = 0;
+    }
+    for (; off + 64 <= data.length; off += 64) block(data, off, this.state);
+    this.buf.set(data.subarray(off));
+    this.buffered = data.length - off;
+    return this;
+  }
+
+  /** The hash as lowercase hex; the object must not be used after. */
+  hex(): string {
+    const rest = this.buffered;
+    const tail = new Uint8Array(rest < 56 ? 64 : 128);
+    tail.set(this.buf.subarray(0, rest));
+    tail[rest] = 0x80;
+    const bits = this.length * 8;
+    const n = tail.length;
+    tail[n - 5] = (bits / 2 ** 32) & 0xff;
+    tail[n - 4] = bits >>> 24;
+    tail[n - 3] = (bits >>> 16) & 0xff;
+    tail[n - 2] = (bits >>> 8) & 0xff;
+    tail[n - 1] = bits & 0xff;
+    for (let off = 0; off < n; off += 64) block(tail, off, this.state);
+    return Array.from(wordsToBytes(this.state), (x) => x.toString(16).padStart(2, '0')).join('');
+  }
 }
 
 /** The number of zero bits at the start of a hash. */

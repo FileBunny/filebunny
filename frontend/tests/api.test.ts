@@ -75,6 +75,7 @@ test('small message: one request with the limits', async () => {
   const srv = fakeServer();
   const up = await upload(streamOf(new Uint8Array([1, 2, 3])), limits);
   assert.equal(up.maxDownloads, 1);
+  assert.equal(up.sha256, createHash('sha256').update(new Uint8Array([1, 2, 3])).digest('hex'));
   assert.deepEqual(
     srv.calls.map((c) => `${c.method} ${c.url}`),
     ['POST /api/v1/files?expires=1h&max_downloads=1'],
@@ -144,6 +145,8 @@ test('large file: exact chunks, then complete', async () => {
   const sent: number[] = [];
   // Stream pieces that do not line up with chunk boundaries.
   const up = await upload(streamOf(data, 3 * 1024 * 1024 + 7), { expires: '24h', maxDownloads: 0 }, (n) => sent.push(n));
+  // The SHA-256 for the share link, taken while the chunks went out.
+  assert.equal(up.sha256, createHash('sha256').update(data).digest('hex'));
   assert.equal(up.size, data.length);
   assert.ok(Buffer.from(srv.stored()).equals(Buffer.from(data)));
   assert.deepEqual(

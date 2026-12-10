@@ -4,7 +4,8 @@
 
 export type Route =
   | { page: 'send' }
-  | { page: 'download'; id: string }
+  /** sum: SHA-256 of the ciphertext (lowercase hex), checked before decrypting; '' in links from before v0.13. */
+  | { page: 'download'; id: string; sum: string }
   | { page: 'delete'; id: string; token: string }
   | { page: 'receive' }
   | { page: 'key' }
@@ -34,8 +35,8 @@ const sha256 = '([0-9a-f]{64})';
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#/, '');
   if (path === '' || path === '/') return { page: 'send' };
-  let m = path.match(new RegExp(`^/d/${id}$`));
-  if (m) return { page: 'download', id: m[1]! };
+  let m = path.match(new RegExp(`^/d/${id}(?:/${sha256})?$`));
+  if (m) return { page: 'download', id: m[1]!, sum: m[2] ?? '' };
   m = path.match(new RegExp(`^/delete/${id}/${token}$`));
   if (m) return { page: 'delete', id: m[1]!, token: m[2]! };
   if (path === '/receive') return { page: 'receive' };
@@ -53,8 +54,13 @@ export function parseRoute(hash: string): Route {
   return { page: 'not-found' };
 }
 
-export function shareLink(base: string, fileId: string): string {
-  return `${base}/#/d/${fileId}`;
+/**
+ * The share link, with the SHA-256 of the ciphertext: the recipient's
+ * browser decrypts nothing else, whatever the server or an external
+ * service returns.
+ */
+export function shareLink(base: string, fileId: string, sum: string): string {
+  return `${base}/#/d/${fileId}/${sum}`;
 }
 
 export function deleteLink(base: string, fileId: string, deleteToken: string): string {
