@@ -118,7 +118,7 @@ All parameters are optional:
 |---|---|
 | 400 | `expires`, `max_downloads` or `storage` invalid or out of range, or `storage` not offered; body aborted or stalled for 1 minute |
 | 413 | Body larger than `FILEBUNNY_MAX_SIZE` (checked on `Content-Length` and while streaming) |
-| 503 | External storage unavailable (checked before the body is read) or busy (8 transfers at a time, daily traffic cap), or it did not accept this upload (`Retry-After: 60`, try again); `Retry-After` is set. Store on this server instead |
+| 503 | External storage unavailable (checked before the body is read) or busy (8 transfers at a time, daily traffic cap, hourly upload limit of the service), or it did not accept this upload (`Retry-After: 60`, try again); `Retry-After` is set. Store on this server instead |
 | 507 | Storage quota (`FILEBUNNY_MAX_TOTAL_SIZE`) reached; try later |
 
 ```sh
@@ -450,8 +450,12 @@ work now. Empty when none is switched on.
   fail repeatedly. A health check runs every 12 hours.
 - `checked_at`: the last health check; omitted before the first.
 - `max_expiry_seconds`: the longest `expires` for uploads there.
-- `upload_links`: whether upload links may store there (`false` for
-  Uguu, which keeps files for 3 hours only).
+- `upload_links`: whether upload links may store there (only where a file
+  is kept for 6 days or more; `false` for Uguu, tmpfiles.org and temp.sh).
+
+Names: `filebin`, `uguu`, `tmpfiles`, `tempsh`, `quax`, `pomf2`. A service
+with an hourly upload limit (tmpfiles.org) answers further uploads in that
+hour with `503` and `Retry-After`, like a full daily traffic cap.
 
 One page per adapter in [storage/](storage/). Files stored *directly* at a
 service from the browser never touch this API.

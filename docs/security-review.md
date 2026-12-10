@@ -861,6 +861,68 @@ service out of use (from `/api/v1/storage`), which shows when a service
 blocks this server. There are no automatic retries that could make an
 outage or a rate limit at the service worse.
 
+## Four more storage adapters (2026-12-10)
+
+| | |
+|---|---|
+| Date | 2026-12-10 |
+| Scope | tmpfiles.org, temp.sh, qu.ax and pomf2.lain.la adapters (`storage/tmpfiles.go`, `tempsh.go`, `quax.go`, `pomf2.go`), the shared form and reply helpers (`storage/form.go`), the hourly upload limit (`remote.go`), `storage` in an upload link's file list, and the texts about services that cannot delete |
+| Reviewer | Claude Code (AI-assisted), while building |
+
+All four go through the same SSRF-safe client as Filebin and Uguu (one
+fixed host each, port 443, address checks at dial time, one redirect to
+the same host). Each takes its reference from the service's reply only
+through `refFromURL`: exact host, no port, user, query, fragment or
+escaped path, a fixed prefix and suffix, and a strict pattern for the
+name, checked again before every download. Downloads go through
+`blobReply`: `404` is gone, anything but `200`, a web page or a wrong
+length is unavailable, and the body must be exactly the recorded size.
+Nothing the client sends reaches a URL.
+
+### New attack surface
+
+| Area | Measure | Test |
+|---|---|---|
+| tmpfiles.org: a link read from a web page | Only a `/dl/<digits>.<hex>/<id>/data.bin` link for this very ID, as an attribute value on tmpfiles.org itself or relative; the URL is rebuilt on the fixed host; page read up to 64 KiB | `TestTmpfilesSignedLinkChecked` |
+| A reply that names another host, port, path or name | `refFromURL`, per adapter | `TestTmpfilesReplyChecked`, `TestTempshReplyChecked`, `TestQuaxReplyChecked`, `TestPomf2ReplyChecked`, `*InvalidReference` |
+| qu.ax returning an existing file (dedup by hash) with its own expiry | `duplicate: true` refused | `TestQuaxReplyChecked/duplicate` |
+| qu.ax without the Referer | Redirect to the page = web page = unavailable, never served as the file | `TestQuaxDownloadChecked` |
+| References in logs | Errors carry no URL or name | `TestTmpfilesErrorsHideTheReference`, `*BlockedAddress` (client errors) |
+| Using up a service's limit for everyone (tmpfiles.org: 200 uploads an hour per user) | At most 100 uploads an hour from this server; more get `503` with `Retry-After`, the service stays in use | `TestRemoteHourlyUploadLimit` |
+| Texts promising deletion (as R-1 for Uguu) | Send, upload link creation, upload, management (also after revoking) and delete pages say what the service keeps and for how long; pomf2 as a warning with the risk for passwords | `frontend/tests/storage.test.ts` ("services that cannot delete say so") |
+
+### Choices that bend the services' intent (accepted by the maintainer, 2026-12-10)
+
+- **qu.ax:** the ciphertext is uploaded as `data.7z` to pass the extension
+  list, and downloads carry the file page as Referer to pass the hotlink
+  protection. Neither is a captcha or bot check; both are documented in
+  `docs/storage/quax.md`.
+- **temp.sh:** downloads use the POST its page's button sends.
+- **tmpfiles.org:** downloads use the signed link from the file page.
+- Not done: no captchas, Turnstile, ALTCHA or obfuscated tokens solved, no
+  browser User-Agent. pomf2.lain.la refuses Go's default User-Agent; the
+  adapter keeps it and stays out of use until the maintainer decides.
+
+### Residual risks
+
+- **No deletion at any of the four.** The ciphertext stays: tmpfiles.org
+  48 hours, temp.sh 3 days, qu.ax 7 days, **pomf2.lain.la permanently**.
+  Health check probes (random bytes) stay as well, at pomf2 for good.
+- **Short public names at temp.sh and qu.ax** (5 letters and digits):
+  others can try names and fetch ciphertext. With a password, a copy in
+  other hands can be attacked offline; the pages advise public keys or
+  long passwords where the copy is permanent.
+- **O-1 / U-01 now covers six services**, several with unnamed or
+  private operators. The accepted risk (a malicious service returning
+  another message of the same size to a public-key recipient) grows with
+  every operator. The cheap fix noted on 2026-12-03 (SHA-256 in the share
+  link, checked in the browser) is worth reconsidering.
+- **Scraping a page (tmpfiles.org)** breaks when the page changes; the
+  health check takes the adapter out of use, nothing is served wrongly.
+- **One server address for all visitors:** a service that blocks it (as
+  pomf2 does for Go's User-Agent) stops working for everyone; the
+  monitoring mails when a service is taken out of use.
+
 ## Scanner reconciliation (2026-11-27)
 
 | | |
