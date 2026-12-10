@@ -4,7 +4,7 @@
   import { ApiError, maxCiphertext, offeredStorage, siteBase, upload, type Uploaded } from '../lib/api.ts';
   import { filebinUpload, newBin } from '../lib/filebin.ts';
   import {
-    cannotDelete, cannotDeleteNote, expiryChoices, storageByName, storageChoices, throughServer,
+    cannotDelete, cannotDeleteNote, choiceLabel, expiryChoices, storageByName, storageChoices, throughServer,
   } from '../lib/storage.ts';
   import { deleteLink, filebinLink, shareLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
@@ -402,7 +402,7 @@
       <label class="field">
         <span>Stored at</span>
         <select bind:value={storageName} onfocus={askOffered}>
-          {#each storageChoices(offered, true) as o (o.name)}<option value={o.name}>{o.label}</option>{/each}
+          {#each storageChoices(offered, true) as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
         </select>
       </label>
       {#if chosen.direct}

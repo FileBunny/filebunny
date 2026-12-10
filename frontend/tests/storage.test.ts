@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cannotDelete, cannotDeleteNote, expiryChoices, hoursLabel, keptUntil, storageByName, storageChoices, storageLabel,
+  cannotDelete, cannotDeleteNote, choiceLabel, deleteNote, expiryChoices, hoursLabel, keptUntil, storageByName, storageChoices, storageLabel,
   storages, throughServer, uploadLinkChoices,
 } from '../src/lib/storage.ts';
 
@@ -64,7 +64,7 @@ test('services that cannot delete say so', () => {
   // Permanent storage: said plainly, in the label too, with the password warning.
   const pomf = storageByName('pomf2')!;
   assert.equal(keptUntil(pomf), 'permanently');
-  assert.match(pomf.label, /permanently/);
+  assert.match(choiceLabel(pomf), /^Pomf \(pomf2\.lain\.la\): cannot delete, keeps files permanently$/);
   assert.match(cannotDeleteNote(pomf), /keeps every file permanently/);
   assert.match(cannotDeleteNote(pomf), /for good/);
   assert.match(cannotDeleteNote(pomf), /password/);
@@ -83,4 +83,16 @@ test('expiry choices stop at the maximum of the storage', () => {
   assert.equal(hoursLabel(47), '47 hours');
   assert.equal(hoursLabel(2), '2 hours');
   assert.equal(hoursLabel(24), '1 day');
+});
+
+test('every choice and the management page say what deleting does at the service', () => {
+  assert.equal(choiceLabel(storageByName('local')!), 'FileBunny');
+  assert.equal(choiceLabel(storageByName('filebin')!), 'Filebin (filebin.net)');
+  assert.equal(choiceLabel(storageByName('tmpfiles')!), 'tmpfiles.org: cannot delete, keeps files for 2 days');
+  assert.equal(choiceLabel(storageByName('quax')!), 'qu.ax: cannot delete, keeps files for 7 days');
+  assert.match(deleteNote(storageByName('local')!), /removes them there at once/);
+  assert.match(deleteNote(storageByName('filebin')!), /asks Filebin to delete them/);
+  assert.match(deleteNote(storageByName('quax')!), /qu\.ax, which cannot delete them: the encrypted copies stay there until 7 days after/);
+  assert.match(deleteNote(storageByName('pomf2')!), /stay there permanently/);
+  for (const s of storages) assert.notEqual(deleteNote(s), '', s.name);
 });

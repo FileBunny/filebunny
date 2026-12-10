@@ -55,7 +55,7 @@ export const storages: Storage[] = [
   { name: 'quax', label: 'qu.ax', short: 'qu.ax', direct: false, maxExpiryHours: 144, uploadLinks: true, keepsHours: 168 },
   // pomf2.lain.la keeps every file for good: FileBunny's own expiry only.
   {
-    name: 'pomf2', label: 'Pomf (pomf2.lain.la), keeps files permanently', short: 'pomf2.lain.la', direct: false,
+    name: 'pomf2', label: 'Pomf (pomf2.lain.la)', short: 'pomf2.lain.la', direct: false,
     maxExpiryHours: 168, uploadLinks: true, permanent: true,
   },
 ];
@@ -115,6 +115,28 @@ export function cannotDelete(s: Storage | undefined): boolean {
 /** How long s keeps that copy: "until 3 hours after the upload", "permanently". */
 export function keptUntil(s: Storage): string {
   return s.permanent ? 'permanently' : `until ${hoursLabel(s.keepsHours ?? 0)} after the upload`;
+}
+
+/**
+ * The label in a list of choices: services that cannot delete say so
+ * there already, before anyone picks them.
+ */
+export function choiceLabel(s: Storage): string {
+  if (!cannotDelete(s)) return s.label;
+  return `${s.label}: cannot delete, keeps files ${s.permanent ? 'permanently' : `for ${hoursLabel(s.keepsHours ?? 0)}`}`;
+}
+
+/**
+ * What deleting a file (or revoking an upload link) does where s keeps it.
+ * FileBunny stops handing a file out at once everywhere; the copy at the
+ * service goes only where the service can delete.
+ */
+export function deleteNote(s: Storage): string {
+  if (s.name === 'local') return 'The files are kept on this FileBunny server: deleting removes them there at once.';
+  if (cannotDelete(s)) {
+    return `The files are kept at ${s.short}, which cannot delete them: the encrypted copies stay there ${keptUntil(s)}; only this server knows where.`;
+  }
+  return `The files are kept at ${s.short}: FileBunny asks ${s.short} to delete them as well.`;
 }
 
 /**

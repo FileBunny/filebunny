@@ -17,7 +17,8 @@
   } from '../lib/api.ts';
   import { decrypt, KeyError, readPrivateKey, readPublicKeys, type Decrypted } from '../lib/crypto.ts';
   import { uploadLink } from '../lib/route.ts';
-  import { cannotDelete, keptUntil, storageByName } from '../lib/storage.ts';
+  import { matchesSum } from '../lib/checksum.ts';
+  import { cannotDelete, deleteNote, keptUntil, storageByName } from '../lib/storage.ts';
   import { copyText, formatBytes, formatDate } from '../lib/format.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
@@ -36,6 +37,8 @@
     const s = status?.storage ? storageByName(status.storage) : undefined;
     return s && cannotDelete(s) ? s : undefined;
   });
+  // Where the uploads are kept; this server when the API names none.
+  const storage = $derived(storageByName(status?.storage) ?? storageByName('local')!);
 
   // The private key, unlocked once for all files.
   let keyInput = $state('');
@@ -102,13 +105,28 @@
     }
   }
 
+  /** Thrown when a file is not what the server received (see fetchChecked). */
+  class Changed extends Error {}
+
+  /**
+   * Downloads f and checks it against the SHA-256 the server took when it
+   * arrived: an external service could otherwise hand over another file.
+   */
+  async function fetchChecked(f: InboxFile): Promise<Uint8Array> {
+    const ct = await fetchInboxFile(id, token, f.id, (n) => (busyStep = { fetched: f.size ? n / f.size : 0 }));
+    if (f.sha256 && !(await matchesSum(ct, f.sha256))) throw new Changed();
+    return ct;
+  }
+
+  const changedMessage = 'This is not the file that was uploaded: it was changed where it is kept. It was not opened.';
+
   async function open(f: InboxFile) {
     if (!privateKey) return;
     busyFile = f.id;
     busyStep = { fetched: 0 };
     fileError = { ...fileError, [f.id]: '' };
     try {
-      const ct = await fetchInboxFile(id, token, f.id, (n) => (busyStep = { fetched: f.size ? n / f.size : 0 }));
+      const ct = await fetchChecked(f);
       busyStep = 'decrypting';
       const result = await decrypt(ct, { privateKeys: [privateKey] });
       const url =
@@ -120,7 +138,9 @@
       fileError = {
         ...fileError,
         [f.id]:
-          err instanceof ApiError
+          err instanceof Changed
+            ? changedMessage
+            : err instanceof ApiError
             ? 'Download failed; it may have expired.'
             : 'Could not decrypt this with your key. It may have been encrypted to another key, or be damaged.',
       };
@@ -133,15 +153,15 @@
     busyFile = f.id;
     busyStep = { fetched: 0 };
     try {
-      const ct = await fetchInboxFile(id, token, f.id, (n) => (busyStep = { fetched: f.size ? n / f.size : 0 }));
+      const ct = await fetchChecked(f);
       const url = URL.createObjectURL(new Blob([ct as BlobPart], { type: 'application/octet-stream' }));
       const a = document.createElement('a');
       a.href = url;
       a.download = `filebunny-${f.receivedAt.toISOString().slice(0, 10)}-${f.id.slice(0, 6)}.gpg`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    } catch {
-      fileError = { ...fileError, [f.id]: 'Download failed; it may have expired.' };
+    } catch (err) {
+      fileError = { ...fileError, [f.id]: err instanceof Changed ? changedMessage : 'Download failed; it may have expired.' };
     } finally {
       busyFile = '';
     }
@@ -181,7 +201,7 @@
 <h1>Your upload link</h1>
 
 {#if revoked}
-  <p class="ok">The upload link is revoked and everything it received is deleted.</p>
+  <p class="ok">The upload link is revoked and everything it received is deleted from FileBunny.</p>
   {#if keeper}
     <p class="note">
       FileBunny no longer hands out what was kept at {keeper.short}, but {keeper.short} cannot delete files: the
@@ -207,12 +227,10 @@
     <CopyField label="Upload link to share" value={link} />
   {/if}
 
-  {#if keeper}
-    <p class="note">
-      Uploads are kept at {keeper.short}, which cannot delete files. Deleting here, or revoking the link, stops
-      FileBunny from handing them out; the encrypted copies stay at {keeper.short} {keptUntil(keeper)}.
-    </p>
-  {/if}
+  <p class="note">
+    Deleting a file here, or revoking the link, applies to FileBunny: it stops handing the files out at once. What
+    happens to the encrypted copy where it is kept differs per storage service. {deleteNote(storage)}
+  </p>
 
   <section class="recipients" aria-labelledby="received-title">
     <h3 id="received-title">Received ({status.files.length})</h3>

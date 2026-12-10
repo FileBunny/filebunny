@@ -10,7 +10,7 @@
   import { manageLink, uploadLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
   import {
-    cannotDelete, cannotDeleteNote, storageByName, storageLabel, throughServer, uploadLinkChoices,
+    cannotDelete, cannotDeleteNote, choiceLabel, storageByName, storageLabel, throughServer, uploadLinkChoices,
   } from '../lib/storage.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
@@ -232,7 +232,7 @@
     <label class="field">
       <span>Stored at</span>
       <select bind:value={storageName} onfocus={askOffered}>
-        {#each choices as o (o.name)}<option value={o.name}>{o.label}</option>{/each}
+        {#each choices as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
       </select>
     </label>
     {#if choices.length === 1}
