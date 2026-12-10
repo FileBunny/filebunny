@@ -369,7 +369,7 @@ func TestRemoteInbox(t *testing.T) {
 
 	var list manageInboxResponse
 	json.Unmarshal(e.manage("GET", "/files", in).Body.Bytes(), &list)
-	if len(list.Files) != 2 || list.Files[0].ExpiresAt != e.clock.Add(6*24*time.Hour).UTC().Truncate(time.Second) {
+	if len(list.Files) != 2 || list.Files[0].ExpiresAt != e.clock.Add(6*24*time.Hour).UTC().Truncate(time.Second) || list.Storage != "filebin" {
 		t.Fatalf("list %+v", list)
 	}
 	first := list.Files[0]

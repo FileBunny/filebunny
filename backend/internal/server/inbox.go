@@ -67,6 +67,9 @@ type manageInboxResponse struct {
 	Bytes      int64       `json:"bytes"`
 	MaxBytes   int64       `json:"max_bytes"`
 	Files      []inboxFile `json:"files"`
+	// Storage is the external service the uploads are kept at, so the
+	// page can say what deleting does there; empty for this server.
+	Storage string `json:"storage,omitempty"`
 }
 
 type inboxUploadResponse struct {
@@ -374,7 +377,7 @@ func (s *Server) handleInboxFiles(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := manageInboxResponse{
 		ExpiresAt: in.ExpiresAt.UTC(), Open: in.Open(now),
-		Uploads: in.Uploads, MaxUploads: in.MaxUploads, Bytes: in.Bytes, MaxBytes: in.MaxBytes,
+		Uploads: in.Uploads, MaxUploads: in.MaxUploads, Bytes: in.Bytes, MaxBytes: in.MaxBytes, Storage: in.Storage,
 		Files: make([]inboxFile, len(files)),
 	}
 	for i, f := range files {

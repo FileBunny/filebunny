@@ -408,10 +408,10 @@ after the link expired, as long as it still holds files.
 
 | Request | Answer |
 |---|---|
-| `GET /api/v1/inboxes/{id}/files` | `{"expires_at", "open", "uploads", "max_uploads", "bytes", "max_bytes", "files": [{"id", "size", "received_at", "expires_at"}]}` |
+| `GET /api/v1/inboxes/{id}/files` | `{"expires_at", "open", "uploads", "max_uploads", "bytes", "max_bytes", "files": [{"id", "size", "received_at", "expires_at"}], "storage"}`; `storage` only when uploads are kept at an external service |
 | `GET /api/v1/inboxes/{id}/files/{file}` | The ciphertext, with the download headers above; not counted, can be fetched again. At external storage also 502/503 as for downloads |
-| `DELETE /api/v1/inboxes/{id}/files/{file}` | 204; the upload it used stays used |
-| `DELETE /api/v1/inboxes/{id}` | 204; revokes the link and deletes everything it received |
+| `DELETE /api/v1/inboxes/{id}/files/{file}` | 204; the upload it used stays used. At a service that cannot delete, the ciphertext stays there until the service removes it (see `docs/storage/`) |
+| `DELETE /api/v1/inboxes/{id}` | 204; revokes the link and deletes everything it received (at a service that cannot delete: no longer handed out) |
 
 ## Features
 
