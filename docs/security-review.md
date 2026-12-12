@@ -606,7 +606,7 @@ Frontend only: no backend, API, CSP or deploy changes.
 
 | Check | Result | Done |
 |---|---|---|
-| Trivy and `govulncheck -mode=binary` on the release images | Backend: nothing. **Finding:** the web image had Caddy 2.11.7, built with Go 1.26.8: 18 Go advisories in the binary: four in the HTTP/2 server (a crash, double flow control refunds, CPU, memory through trailers), HTTP/1 desynchronization after CONNECT, unlimited `Range` headers, a MIME header memory limit bypass, ECH, html/template, the distrust of compromised intermediates and the `MaxBytesReader` race (GO-2026-6859); in Alpine a critical brotli flaw and curl. Caddy 2.11.9 fixes 13 of the 18 and the Alpine ones. Left in 2.11.9: GO-2026-6859 (Go 1.27.3), a panic in klauspost/compress, two x/net/html flaws (only Caddy's templates and markdown parse HTML; the Caddyfile uses neither) | Caddy 2.11.9 (Dependabot); the rest accepted until 2026-12-15 in `.trivyignore`, so the weekly scan fails again if no Caddy release fixes them |
+| Trivy and `govulncheck -mode=binary` on the release images | Backend: nothing. **Finding:** the web image had Caddy 2.11.7, built with Go 1.26.8: 18 Go advisories in the binary: four in the HTTP/2 server (a crash, double flow control refunds, CPU, memory through trailers), HTTP/1 desynchronization after CONNECT, unlimited `Range` headers, a MIME header memory limit bypass, ECH, html/template, the distrust of compromised intermediates and the `MaxBytesReader` race (GO-2026-6859); in Alpine a critical brotli flaw and curl. Caddy 2.11.9 fixes 13 of the 18 and the Alpine ones. Left in 2.11.9: GO-2026-6859 (Go 1.27.3), a panic in klauspost/compress, two x/net/html flaws (only Caddy's templates and markdown parse HTML; the Caddyfile uses neither) | Caddy 2.11.9 (Dependabot); the rest accepted until 2026-12-15 (extended to 2027-01-15) in `.trivyignore`, so the weekly scan fails again if no Caddy release fixes them |
 | Weekly scan | CI only ran govulncheck on a push, so a new advisory for a released image went unnoticed until the next change | `.github/workflows/scan.yml` (release.md) |
 | Trivy on the repository (secrets, misconfiguration) | No secrets. Only "no `HEALTHCHECK`" (distroless has no shell; Compose restarts). **Finding:** a compiled `.pyc` of the monitor was committed | removed, `__pycache__/` ignored |
 | OWASP ZAP baseline (passive) on the release images, served locally | 0 failures, 7 warnings, all informational or low: no `Cross-Origin-Embedder-Policy`/`-Resource-Policy` (the page loads nothing cross-origin and the static files are public, so they would add nothing), "timestamps" and "Base64" in OpenPGP.js, `Sec-Fetch-*` (sent by browsers, not ZAP), cacheable static files | none needed |
@@ -643,7 +643,8 @@ Frontend only: no backend, API, CSP or deploy changes.
   visible in the log.
 - **Caddy 2.11.9 still has known flaws** (above): a visitor may crash
   it over HTTP/1 until a Caddy release is built with Go 1.27.4; Docker
-  restarts it. Accepted until 2026-12-15 in `.trivyignore`.
+  restarts it. Accepted until 2027-01-15 in `.trivyignore` (first until
+  2026-12-15; extended 2026-12-12).
 - **deepmerge 4.3.1** (GHSA-gcqx-w48m-w2h4, low, no fix yet): prototype
   poisoning, pulled in by `@sveltejs/vite-plugin-svelte`. Only a build
   dependency that merges the plugin's own options; it is not in the site.
@@ -755,7 +756,7 @@ audio, Filebin through the server, HTTP/3 off) were not in scope; see
 
 | ID | Finding | Disposition |
 |---|---|---|
-| V-01 | Caddy 2.11.9 is built with Go 1.27.3: GO-2026-6859, an HTTP/1 crash through a header race in `MaxBytesReader`, which `request_body` uses. Rated high; not reproduced | **Accepted until 2026-12-15** (`.trivyignore`), waiting for a Caddy release built with Go 1.27.4 or later. Availability only: Caddy exits and Docker restarts it, no data is exposed; a visitor can repeat it. Not worked around: building Caddy ourselves would change the build for a few weeks, and dropping `request_body` would remove a layer. Caddy had no newer release on 2026-11-17; the refreshed `2.11.9-alpine` image still has Go 1.27.3 |
+| V-01 | Caddy 2.11.9 is built with Go 1.27.3: GO-2026-6859, an HTTP/1 crash through a header race in `MaxBytesReader`, which `request_body` uses. Rated high; not reproduced | **Accepted until 2027-01-15** (`.trivyignore`; first until 2026-12-15), waiting for a Caddy release built with Go 1.27.4 or later. Availability only: Caddy exits and Docker restarts it, no data is exposed; a visitor can repeat it. Not worked around: building Caddy ourselves would change the build for a few weeks, and dropping `request_body` would remove a layer. Caddy had no newer release on 2026-11-17; the refreshed `2.11.9-alpine` image still has Go 1.27.3. **Extended to 2027-01-15 (2026-12-12):** still no Caddy release after 2.11.9, and the `2.11.9-alpine` image is unchanged (same digest, Go 1.27.3); same risk, same reasons |
 | L-01 | The per-visitor byte limit was checked before and counted after an upload, so concurrent uploads could exceed it | **Fixed:** uploads and chunks reserve their bytes atomically and settle to what was stored; negative counts are refused. `TestConcurrentUploadsShareByteLimit`, `TestReserve` |
 | L-02 | fail2ban's nftables set for SSH is IPv4 only | **Not a gap:** fail2ban creates the IPv6 set (`addr6-set-sshd`) on the first IPv6 ban. Tested on the server: a ban of `2001:db8::dead` landed in that set, with its own reject rule for `ip6 saddr` |
 | M-01 | A kernel update waited for a reboot | **Done:** the automatic reboot (04:30) ran; 6.12.117 runs, no reboot pending. The monitor mails when one waits more than 36 hours |
@@ -989,7 +990,7 @@ everything `govulncheck` finds in Caddy:
 
 | Advisory | Where | Trivy | Why not in the weekly failure | Reachable here |
 |---|---|---|---|---|
-| CVE-2026-97054 / GO-2026-6859 | Go 1.27.3 in Caddy | medium | in `.trivyignore` (V-01) | yes: HTTP/1 crash, accepted until 2026-12-15 |
+| CVE-2026-97054 / GO-2026-6859 | Go 1.27.3 in Caddy | medium | in `.trivyignore` (V-01) | yes: HTTP/1 crash, accepted until 2027-01-15 (extended 2026-12-12) |
 | CVE-2026-78661 / GO-2026-6860 | `x/net/html` in Caddy, `html.Parse` | high | in `.trivyignore` | no: only Caddy's templates and markdown parse HTML; the Caddyfile uses neither |
 | CVE-2026-97045 / GO-2026-6866 | `x/net/html` in Caddy, `html.Render` | medium | below the bar | no: same as above |
 | GO-2026-6865 (CVE-2026-116591) | `klauspost/compress` in Caddy: panic on two-block frames; `govulncheck` lists encoder and decoder symbols | not reported | Trivy's database has no entry | no visitor input: `encode zstd gzip` is only on the static site (`/srv`), not on `/api`, so no uploaded ciphertext is compressed; Caddy decompresses no request bodies |
@@ -1009,7 +1010,7 @@ longer reported, so the `picomatch` entry is gone from `.npmauditignore`.
 
 **Residual risk.** The weekly scan does not see medium findings or ones
 without a fix, and does not run `govulncheck` on Caddy. They are looked
-at by hand when the `.trivyignore` entries expire (2026-12-15), when
+at by hand when the `.trivyignore` entries expire (2027-01-15), when
 Caddy is updated, and in reviews; the table above is the state of
 2026-11-27.
 

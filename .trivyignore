@@ -10,7 +10,11 @@
 # crafted HTML. Caddy parses HTML only in its templates and markdown
 # handlers, which deploy/Caddyfile does not use. Fixed in x/net 0.62.0;
 # remove once a Caddy release has it.
-CVE-2026-78661 exp:2026-12-15
+CVE-2026-78661 exp:2027-01-15
+
+# The three Caddy entries were extended on 2026-12-12 from 2026-12-15 to
+# 2027-01-15: Caddy has no release after 2.11.9 and its 2.11.9-alpine image
+# still has Go 1.27.3 (same digest as pinned in the Dockerfile).
 
 # Go 1.27.3 in Caddy (2.11.9), GO-2026-6859: an HTTP/1 server crash
 # through a header race in MaxBytesReader, which Caddy's request_body
@@ -19,9 +23,9 @@ CVE-2026-78661 exp:2026-12-15
 # with it. Building Caddy ourselves would change the build more than this
 # is worth for a few weeks. The external review rated it high (V-01); the
 # acceptance and its reasons are in docs/security-review.md.
-CVE-2026-97054 exp:2026-12-15
+CVE-2026-97054 exp:2027-01-15
 
 # golang.org/x/crypto/openpgp in Caddy (2.11.9): a notice that the
 # package is unmaintained, not a specific flaw. Caddy's own dependency;
 # goes away with its update of x/crypto.
-GO-2026-5932 exp:2026-12-15
+GO-2026-5932 exp:2027-01-15
