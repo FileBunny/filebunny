@@ -955,6 +955,24 @@ of 2026-12-03 instead of accepting O-1/U-01.
 - `curl` users must run the `sha256sum` line themselves.
 - Origin ("is this from the sender") still needs a sender signature.
 
+## Go 1.27.5 (2026-12-12)
+
+`govulncheck` found four advisories in Go 1.27.4 that the backend's code
+reaches, all fixed in Go 1.27.5: GO-2026-7052 (CPU in the HTTP/2 code
+through many trailers), GO-2026-7051 (CPU in IDNA processing in
+`net/http`), GO-2026-7049 (`net/http`) and GO-2026-7038 (memory through
+unused errors when `encoding/json` decodes). The traces run through the
+outgoing clients (storage adapters, mail APIs) and `writeJSON`.
+
+**Fix:** Go 1.27.5 (`backend/go.mod` and the `golang` image, tag and
+digest, together); `make vuln` reports nothing.
+
+**Residual risk:** Caddy 2.11.9 is built with Go 1.27.3 and so also has
+these four, next to V-01. Caddy is the reverse proxy in front of the API,
+so GO-2026-7052 and GO-2026-7051 may well be reachable there. Like V-01
+they concern availability, not data. They wait for the same Caddy
+release; the weekly scan will report them if Trivy rates them high.
+
 ## Scanner reconciliation (2026-11-27)
 
 | | |
