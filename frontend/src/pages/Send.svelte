@@ -1,10 +1,11 @@
 <script lang="ts">
   import { encrypt, unusableText } from '../lib/crypto.ts';
   import type { Recipient } from '../lib/keylookup.ts';
-  import { ApiError, maxCiphertext, offeredStorage, siteBase, upload, type Uploaded } from '../lib/api.ts';
+  import { ApiError, maxCiphertext, offeredStorage, siteBase, unavailableStorage, upload, type Uploaded } from '../lib/api.ts';
   import { filebinUpload, newBin } from '../lib/filebin.ts';
   import {
-    cannotDelete, cannotDeleteNote, choiceLabel, expiryChoices, storageByName, storageChoices, throughServer,
+    cannotDelete, cannotDeleteNote, choiceDisabled, choiceLabel, expiryChoices, storageByName, storageChoices, throughServer,
+    unavailableNow,
   } from '../lib/storage.ts';
   import { deleteLink, filebinLink, shareLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
@@ -67,15 +68,18 @@
   const chosen = $derived(storageByName(storageName)!);
   // Names the server stores at itself; null until asked (or if it did not say).
   let offered = $state.raw<ReadonlySet<string> | null>(null);
+  // Offered but not working right now: shown, but not to be picked.
+  let unavailable = $state.raw<ReadonlySet<string> | null>(null);
   function askOffered() {
     offeredStorage().then((o) => (offered = o));
+    unavailableStorage().then((u) => (unavailable = u));
   }
   $effect(() => {
     if (storageName !== 'local') askOffered();
   });
-  const viaServer = $derived(throughServer(chosen.name, offered));
-  // Not offered through this server: direct where the service allows it,
-  // otherwise back to this server.
+  const viaServer = $derived(throughServer(chosen.name, offered) && !unavailableNow(chosen.name, unavailable));
+  // Not offered through this server, or not working right now: direct
+  // where the service allows it, otherwise back to this server.
   $effect(() => {
     if (viaServer) return;
     if (chosen.direct) via = 'direct';
@@ -402,12 +406,14 @@
       <label class="field">
         <span>Stored at</span>
         <select bind:value={storageName} onfocus={askOffered}>
-          {#each storageChoices(offered, true) as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
+          {#each storageChoices(offered, true) as o (o.name)}
+            <option value={o.name} disabled={choiceDisabled(o, unavailable, true)}>{choiceLabel(o, choiceDisabled(o, unavailable, true))}</option>
+          {/each}
         </select>
       </label>
       {#if chosen.direct}
         <div class="choice">
-          <label><input type="radio" bind:group={via} value="server" disabled={!viaServer} /> Through FileBunny</label>
+          <label><input type="radio" bind:group={via} value="server" disabled={!viaServer} /> Through FileBunny{#if unavailableNow(chosen.name, unavailable)}, not available right now{/if}</label>
           <label><input type="radio" bind:group={via} value="direct" /> Directly from your browser</label>
           <Info label="About the two ways">
             <strong>Through FileBunny:</strong> this server passes the file on, so {chosen.short} sees this server

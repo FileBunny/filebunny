@@ -85,6 +85,12 @@
     {#key route.token}
       <Block token={route.token} />
     {/key}
+  {:else if route.page === 'damaged-link'}
+    <h1>This link is damaged</h1>
+    <p>
+      The link is incomplete or damaged: the check code at the end is not right. Ask the sender for the link
+      again.
+    </p>
   {:else}
     <h1>Page not found</h1>
     <p>Check the link, or <a href="#/">share something new</a>.</p>

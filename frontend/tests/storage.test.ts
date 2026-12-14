@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  cannotDelete, cannotDeleteNote, choiceLabel, deleteNote, expiryChoices, hoursLabel, keptUntil, storageByName, storageChoices, storageLabel,
-  storages, throughServer, uploadLinkChoices,
+  cannotDelete, cannotDeleteNote, choiceDisabled, choiceLabel, deleteNote, expiryChoices, hoursLabel, keptUntil, storageByName, storageChoices, storageLabel,
+  storages, throughServer, unavailableNow, uploadLinkChoices,
 } from '../src/lib/storage.ts';
 
 test('storage catalog', () => {
@@ -95,4 +95,26 @@ test('every choice and the management page say what deleting does at the service
   assert.match(deleteNote(storageByName('quax')!), /qu\.ax, which cannot delete them: the encrypted copies stay there until 7 days after/);
   assert.match(deleteNote(storageByName('pomf2')!), /stay there permanently/);
   for (const s of storages) assert.notEqual(deleteNote(s), '', s.name);
+});
+
+test('services that do not work right now are shown but cannot be picked', () => {
+  const filebin = storageByName('filebin')!;
+  const quax = storageByName('quax')!;
+  const local = storageByName('local')!;
+  const down = new Set(['filebin', 'quax']);
+  assert.equal(unavailableNow('quax', down), true);
+  assert.equal(unavailableNow('quax', null), false);
+  assert.equal(unavailableNow('pomf2', down), false);
+  assert.equal(unavailableNow('local', new Set(['local'])), false);
+  // Only through the server: cannot be picked.
+  assert.equal(choiceDisabled(quax, down, true), true);
+  assert.equal(choiceDisabled(quax, down, false), true);
+  // Filebin still works directly from the browser on the send page.
+  assert.equal(choiceDisabled(filebin, down, true), false);
+  assert.equal(choiceDisabled(filebin, down, false), true);
+  assert.equal(choiceDisabled(local, down, true), false);
+  assert.equal(choiceDisabled(quax, null, true), false);
+  assert.equal(choiceLabel(filebin, true), 'Filebin (filebin.net), not available right now');
+  assert.equal(choiceLabel(quax, true), 'qu.ax: cannot delete, keeps files for 7 days, not available right now');
+  assert.equal(choiceLabel(quax), 'qu.ax: cannot delete, keeps files for 7 days');
 });

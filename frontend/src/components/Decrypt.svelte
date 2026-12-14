@@ -123,5 +123,9 @@
     {/if}
     <ErrorMessage {error} />
     <button type="submit" class="primary" disabled={busy}>Decrypt</button>
+    <!-- A large file takes a while on a phone (26 MiB: about 20 s), without a
+         JavaScript JIT even longer. The live region is always there, so
+         screen readers announce the change. -->
+    <span class="note" role="status">{busy ? 'Decrypting…' : ''}</span>
   </form>
 {/if}

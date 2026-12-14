@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { afterEach, test } from 'node:test';
-import { ApiError, chunkSize, inboxInfo, inboxStatus, offeredStorage, upload, uploadToInbox } from '../src/lib/api.ts';
+import { ApiError, chunkSize, inboxInfo, inboxStatus, offeredStorage, unavailableStorage, upload, uploadToInbox } from '../src/lib/api.ts';
 import { leadingZeroBits } from '../src/lib/sha256.ts';
 import { randomBytes, streamOf } from './helpers.ts';
 
@@ -270,5 +270,7 @@ test('offered storage: asked once, asked again after a failure', async () => {
   down = false;
   assert.deepEqual([...((await offeredStorage()) ?? [])], ['filebin']);
   await offeredStorage();
+  // The same answer says which do not work right now.
+  assert.deepEqual([...((await unavailableStorage()) ?? [])], ['filebin']);
   assert.equal(calls, 2);
 });

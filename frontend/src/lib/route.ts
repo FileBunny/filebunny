@@ -22,6 +22,12 @@ export type Route =
   | { page: 'contact' }
   /** token: the keyed hash of an address, from the link in a mail. */
   | { page: 'block'; token: string }
+  /**
+   * A share link whose check code (the SHA-256 at the end) is cut off,
+   * too long or changed in case. Never opened without the check: a broken
+   * code must not be a way around it.
+   */
+  | { page: 'damaged-link' }
   | { page: 'not-found' };
 
 const id = '([A-Za-z0-9_-]{22})';
@@ -51,6 +57,9 @@ export function parseRoute(hash: string): Route {
   for (const page of ['about', 'terms', 'privacy', 'contact'] as const) if (path === `/${page}`) return { page };
   m = path.match(new RegExp(`^/block/${token}$`));
   if (m) return { page: 'block', token: m[1]! };
+  if (new RegExp(`^/d/${id}/`).test(path) || new RegExp(`^/x/filebin/${bin}(?:/|$)`).test(path)) {
+    return { page: 'damaged-link' };
+  }
   return { page: 'not-found' };
 }
 

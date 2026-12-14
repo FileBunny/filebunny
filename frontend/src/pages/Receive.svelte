@@ -2,7 +2,7 @@
   // Creating an upload link: the owner's public key, then the limits. The
   // public key (with its user IDs) is stored on the server; the private
   // key never leaves this browser.
-  import { createInbox, ApiError, offeredStorage, siteBase, type InboxCreated } from '../lib/api.ts';
+  import { createInbox, ApiError, offeredStorage, siteBase, unavailableStorage, type InboxCreated } from '../lib/api.ts';
   import { tick } from 'svelte';
   import { revealResult } from '../lib/reveal.ts';
   import { readPublicKeys, type KeyInfo, type NewKeyPair } from '../lib/crypto.ts';
@@ -10,7 +10,8 @@
   import { manageLink, uploadLink } from '../lib/route.ts';
   import { formatBytes, formatDate } from '../lib/format.ts';
   import {
-    cannotDelete, cannotDeleteNote, choiceLabel, storageByName, storageLabel, throughServer, uploadLinkChoices,
+    cannotDelete, cannotDeleteNote, choiceDisabled, choiceLabel, storageByName, storageLabel, throughServer, unavailableNow,
+    uploadLinkChoices,
   } from '../lib/storage.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
@@ -41,16 +42,21 @@
   let storageName = $state('local');
   // Names the server stores at itself, asked when the choice is first
   // used; null until then. A service it does not offer goes back to this
-  // server.
+  // server, and so does one that does not work right now (shown, but not
+  // to be picked).
   let offered = $state.raw<ReadonlySet<string> | null>(null);
+  let unavailable = $state.raw<ReadonlySet<string> | null>(null);
   function askOffered() {
     offeredStorage().then((o) => (offered = o));
+    unavailableStorage().then((u) => (unavailable = u));
   }
   $effect(() => {
     if (storageName !== 'local') askOffered();
   });
   $effect(() => {
-    if (!throughServer(storageName, offered) || !storageByName(storageName)?.uploadLinks) storageName = 'local';
+    if (!throughServer(storageName, offered) || !storageByName(storageName)?.uploadLinks || unavailableNow(storageName, unavailable)) {
+      storageName = 'local';
+    }
   });
   const choices = $derived(uploadLinkChoices(offered));
   let statusOpen = $state(false);
@@ -232,7 +238,9 @@
     <label class="field">
       <span>Stored at</span>
       <select bind:value={storageName} onfocus={askOffered}>
-        {#each choices as o (o.name)}<option value={o.name}>{choiceLabel(o)}</option>{/each}
+        {#each choices as o (o.name)}
+          <option value={o.name} disabled={choiceDisabled(o, unavailable, false)}>{choiceLabel(o, choiceDisabled(o, unavailable, false))}</option>
+        {/each}
       </select>
     </label>
     {#if choices.length === 1}
