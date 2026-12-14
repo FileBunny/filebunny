@@ -29,3 +29,34 @@ CVE-2026-97054 exp:2027-01-15
 # package is unmaintained, not a specific flaw. Caddy's own dependency;
 # goes away with its update of x/crypto.
 GO-2026-5932 exp:2027-01-15
+
+# Added 2026-12-14 (docs/security-review.md, "Scan findings in the web
+# image"). All in the Caddy 2.11.9 image and gone with a Caddy release or a
+# rebuilt image; until then accepted, like V-01.
+
+# Alpine packages in the caddy:2.11.9-alpine base. Caddy is a static Go
+# binary and the only process: OpenSSL is linked only by apk, curl and
+# ssl_client, which never run, and HTTP/3 is off anyway. The busybox flaw
+# is in busybox-extras-openrc starting httpd as root; neither is in the
+# image. Not fixed with apk upgrade: that would make the build depend on
+# the day it runs.
+CVE-2026-140044 exp:2027-01-15
+CVE-2026-107494 exp:2027-01-15
+CVE-2026-124709 exp:2027-01-15
+
+# Go 1.27.3 (and x/net 0.60.0) in Caddy: the advisories the backend fixed
+# with Go 1.27.5. Availability at most (CPU or memory); IDNA and trailer
+# handling may be reachable through Caddy, the others need form parsing,
+# httputil.ReverseProxy, encoding/json decoding of input or an HTTPS
+# proxy, which Caddy does not use here (admin API off).
+CVE-2026-97044 exp:2027-01-15
+CVE-2026-97047 exp:2027-01-15
+CVE-2026-97048 exp:2027-01-15
+CVE-2026-97049 exp:2027-01-15
+CVE-2026-97050 exp:2027-01-15
+CVE-2026-97053 exp:2027-01-15
+
+# klauspost/compress in Caddy (GO-2026-6865): a panic in the zstd decoder.
+# Caddy only compresses (encode zstd gzip, static site only) and
+# decompresses no request bodies. Now in Trivy's database.
+CVE-2026-116591 exp:2027-01-15
