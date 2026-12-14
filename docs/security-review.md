@@ -973,6 +973,32 @@ so GO-2026-7052 and GO-2026-7051 may well be reachable there. Like V-01
 they concern availability, not data. They wait for the same Caddy
 release; the weekly scan will report them if Trivy rates them high.
 
+## Scan findings in the web image (2026-12-14)
+
+| | |
+|---|---|
+| Date | 2026-12-14 |
+| Scope | The weekly scan of 2026-12-07 failed on the web image; Trivy 0.76.2 (as in `scan.yml`) on the `v0.13.2-rc.1` web image |
+| Reviewer | Claude Code (AI-assisted); accepted by the maintainer |
+
+Eleven findings with a fix, all in the `caddy:2.11.9-alpine` image:
+
+| Advisory | Where | Reachable here |
+|---|---|---|
+| CVE-2026-140044 | busybox, busybox-binsh, ssl_client 1.37.0-r31 (Alpine) | no: the flaw is `busybox-extras-openrc` starting `httpd` as root without a document root; neither package is in the image, and only `caddy` runs |
+| CVE-2026-107494, CVE-2026-124709 | libssl3/libcrypto3 3.5.9-r0 (Alpine): memory exhaustion in OpenSSL's QUIC stack | no: Caddy is a static Go binary (HTTP/3 would be quic-go, and it is off); only `apk`, curl and `ssl_client` link OpenSSL, and none of them runs |
+| CVE-2026-97044, -97047, -97048, -97049, -97050, -97053 | Go 1.27.3 and `x/net` 0.60.0 in Caddy: the advisories fixed in Go 1.27.5 ([Go 1.27.5](#go-1275-2026-12-12)) | availability at most: IDNA (97044) and trailer handling (97047) may be reachable through Caddy (CPU or memory); the others need form or multipart parsing, `httputil.ReverseProxy`, `encoding/json` decoding of input or an HTTPS proxy, which this configuration does not use (admin API off) |
+| CVE-2026-116591 (GO-2026-6865) | `klauspost/compress` in Caddy: panic in the zstd decoder | no: as in the [scanner reconciliation](#scanner-reconciliation-2026-11-27); Trivy's database now has the entry |
+
+**Accepted until 2027-01-15** in `.trivyignore`, the same date as V-01:
+a Caddy release (or a rebuilt `2.11.9-alpine` image) removes them, and on
+that date the scan fails again if none came. Not fixed with `apk upgrade`
+in the Dockerfile: the image would then depend on the day it was built,
+which breaks reproducible releases.
+
+**Residual risk:** as for V-01, a visitor may be able to make Caddy use
+more CPU or memory; no data is exposed.
+
 ## Scanner reconciliation (2026-11-27)
 
 | | |
