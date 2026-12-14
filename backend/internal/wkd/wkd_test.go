@@ -286,9 +286,16 @@ func TestLookupMaxSizeAllowed(t *testing.T) {
 }
 
 func TestLookupTimeout(t *testing.T) {
+	// The handler holds the request until the test ends. Returning when the
+	// request's context ends would send an empty 200, which can reach the
+	// client just as its deadline passes and read as "no key published".
+	release := make(chan struct{})
 	e := newTestEnv(t, func(w http.ResponseWriter, r *http.Request) {
-		<-r.Context().Done()
+		<-release
 	}, "openpgpkey.example.org")
+	// Runs before the server's Close (cleanups run last in, first out),
+	// which waits for running handlers.
+	t.Cleanup(func() { close(release) })
 	a, _ := ParseAddress("alice@example.org")
 	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
 	defer cancel()
