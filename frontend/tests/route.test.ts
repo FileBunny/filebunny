@@ -14,8 +14,12 @@ test('routes', () => {
   assert.deepEqual(parseRoute(`#/d/${id}`), { page: 'download', id, sum: '' });
   assert.deepEqual(parseRoute(`#/d/${id}/${sum}`), { page: 'download', id, sum });
   assert.deepEqual(parseRoute(`#/delete/${id}/${token}`), { page: 'delete', id, token });
-  for (const bad of [`#/d/${id}x`, '#/d/../../etc', `#/delete/${id}`, '#/other', `#/d/${id}/`, `#/d/${id}/${sum.toUpperCase()}`, `#/d/${id}/${sum}0`, `#/d/${id}/${sum.slice(1)}`]) {
+  for (const bad of [`#/d/${id}x`, '#/d/../../etc', `#/delete/${id}`, '#/other']) {
     assert.deepEqual(parseRoute(bad), { page: 'not-found' }, bad);
+  }
+  // A damaged check code is reported as such, and never opened without it.
+  for (const damaged of [`#/d/${id}/`, `#/d/${id}/${sum.toUpperCase()}`, `#/d/${id}/${sum}0`, `#/d/${id}/${sum.slice(1)}`, `#/d/${id}/${sum}/`]) {
+    assert.deepEqual(parseRoute(damaged), { page: 'damaged-link' }, damaged);
   }
 });
 
@@ -56,14 +60,19 @@ test('external storage routes', () => {
   const sum = 'ab'.repeat(32);
   assert.deepEqual(parseRoute(new URL(filebinLink(base, bin, sum)).hash), { page: 'external', service: 'filebin', bin, sum });
   assert.deepEqual(parseRoute('#/status'), { page: 'status' });
-  for (const bad of [
-    // Without the SHA-256, as the first direct links were: refused.
+  // Without the SHA-256 (as the first direct links were) or with a damaged
+  // one: refused, with a page that says why.
+  for (const damaged of [
     `#/x/filebin/${bin}`,
-    `#/x/filebin/${bin.toUpperCase()}/${sum}`,
-    `#/x/filebin/${bin}0/${sum}`,
     `#/x/filebin/${bin}/${sum.toUpperCase()}`,
     `#/x/filebin/${bin}/${sum.slice(1)}`,
     `#/x/filebin/${bin}/${sum}/`,
+  ]) {
+    assert.deepEqual(parseRoute(damaged), { page: 'damaged-link' }, damaged);
+  }
+  for (const bad of [
+    `#/x/filebin/${bin.toUpperCase()}/${sum}`,
+    `#/x/filebin/${bin}0/${sum}`,
     '#/x/filebin/../api',
     `#/x/other/${bin}/${sum}`,
   ]) {
