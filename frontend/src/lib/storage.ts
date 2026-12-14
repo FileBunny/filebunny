@@ -119,11 +119,32 @@ export function keptUntil(s: Storage): string {
 
 /**
  * The label in a list of choices: services that cannot delete say so
- * there already, before anyone picks them.
+ * there already, before anyone picks them; with notNow, that the service
+ * does not work right now.
  */
-export function choiceLabel(s: Storage): string {
-  if (!cannotDelete(s)) return s.label;
-  return `${s.label}: cannot delete, keeps files ${s.permanent ? 'permanently' : `for ${hoursLabel(s.keepsHours ?? 0)}`}`;
+export function choiceLabel(s: Storage, notNow = false): string {
+  const label = cannotDelete(s)
+    ? `${s.label}: cannot delete, keeps files ${s.permanent ? 'permanently' : `for ${hoursLabel(s.keepsHours ?? 0)}`}`
+    : s.label;
+  return notNow ? `${label}, not available right now` : label;
+}
+
+/**
+ * Whether this server cannot store at name now: it offers the service, but
+ * the service does not work (unavailable from unavailableStorage, null
+ * while not known). This server itself is always available.
+ */
+export function unavailableNow(name: string, unavailable: ReadonlySet<string> | null): boolean {
+  return name !== 'local' && Boolean(unavailable?.has(name));
+}
+
+/**
+ * Whether a choice is shown but cannot be picked: the service does not
+ * work through this server, and (with withDirect) the browser cannot
+ * upload there itself either.
+ */
+export function choiceDisabled(s: Storage, unavailable: ReadonlySet<string> | null, withDirect: boolean): boolean {
+  return unavailableNow(s.name, unavailable) && !(withDirect && s.direct);
 }
 
 /**

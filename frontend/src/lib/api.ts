@@ -383,7 +383,16 @@ export async function storageStatus(): Promise<StorageStatus[]> {
   }));
 }
 
-let offered: Promise<ReadonlySet<string> | null> | null = null;
+let offered: Promise<StorageStatus[] | null> | null = null;
+
+/** GET /api/v1/storage once, shared by offeredStorage and unavailableStorage. */
+function offeredList(): Promise<StorageStatus[] | null> {
+  offered ??= storageStatus().catch(() => {
+    offered = null;
+    return null;
+  });
+  return offered;
+}
 
 /**
  * The names of the services this server stores at through itself, asked
@@ -391,15 +400,20 @@ let offered: Promise<ReadonlySet<string> | null> | null = null;
  * change with the server's configuration. null if the server did not say
  * (offline, or older than GET /api/v1/storage); asked again next time.
  */
-export function offeredStorage(): Promise<ReadonlySet<string> | null> {
-  offered ??= storageStatus().then(
-    (list) => new Set(list.map((s) => s.name)),
-    () => {
-      offered = null;
-      return null;
-    },
-  );
-  return offered;
+export async function offeredStorage(): Promise<ReadonlySet<string> | null> {
+  const list = await offeredList();
+  return list && new Set(list.map((s) => s.name));
+}
+
+/**
+ * The names of the services this server offers but that do not work right
+ * now (failed health check or repeated failed transfers), as asked with
+ * offeredStorage. Only a hint for the choices: the status can change
+ * before the upload, and the server's 503 stays the real check.
+ */
+export async function unavailableStorage(): Promise<ReadonlySet<string> | null> {
+  const list = await offeredList();
+  return list && new Set(list.filter((s) => !s.available).map((s) => s.name));
 }
 
 /** The command-line equivalent of a download, for the gpg instructions. */
