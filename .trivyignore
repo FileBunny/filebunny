@@ -60,3 +60,11 @@ CVE-2026-97053 exp:2027-01-15
 # Caddy only compresses (encode zstd gzip, static site only) and
 # decompresses no request bodies. Now in Trivy's database.
 CVE-2026-116591 exp:2027-01-15
+
+# Added 2026-12-21 (docs/security-review.md, "Busybox findings in the web
+# image"). busybox 1.37.0-r31 in the caddy:2.11.9-alpine base: a heap
+# overflow in wget's FTP resume (wget never runs) and in the shell's word
+# splitting (sh runs only in deploy.sh, for a fixed chown without outside
+# input). Gone with a Caddy release, like the findings above.
+CVE-2026-124747 exp:2027-01-15
+CVE-2026-38754 exp:2027-01-15
