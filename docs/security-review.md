@@ -973,6 +973,32 @@ so GO-2026-7052 and GO-2026-7051 may well be reachable there. Like V-01
 they concern availability, not data. They wait for the same Caddy
 release; the weekly scan will report them if Trivy rates them high.
 
+## Busybox findings in the web image (2026-12-21)
+
+| | |
+|---|---|
+| Date | 2026-12-21 |
+| Scope | The weekly scan of 2026-12-21 failed on the `v0.13.2-rc.1` web image (Trivy, as in `scan.yml`) |
+| Reviewer | Claude Code (AI-assisted); accepted by the maintainer |
+
+Two new findings with a fix, in busybox 1.37.0-r31 of the
+`caddy:2.11.9-alpine` image (packages busybox, busybox-binsh and
+ssl_client):
+
+| Advisory | Flaw | Reachable here |
+|---|---|---|
+| CVE-2026-124747 | heap overflow in `wget` when it resumes an FTP download | no: `wget` never runs in the image; only `caddy` does |
+| CVE-2026-38754 | heap overflow (denial of service) in the shell's word splitting (`ifsbreakup`) | no: the shell runs only during `scripts/deploy.sh`, for a fixed `chown` command whose one argument is the user from our own image's configuration; no outside input reaches it |
+
+**Accepted until 2027-01-15** in `.trivyignore`, with the
+[findings of 2026-12-14](#scan-findings-in-the-web-image-2026-12-14) and
+for the same reasons: a Caddy release (or a rebuilt `2.11.9-alpine` image)
+brings a fixed busybox, and `apk upgrade` in the Dockerfile would break
+reproducible releases.
+
+**Residual risk:** none from outside. Whoever can change the command that
+`deploy.sh` runs can already run anything on the server.
+
 ## Scan findings in the web image (2026-12-14)
 
 | | |
