@@ -2,9 +2,10 @@
   // Decrypts ciphertext that is already in this page, with a password or a
   // private key, and shows or saves the result. The ciphertext stays here,
   // so a wrong password can be retried without fetching it again.
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { decrypt, KeyError, readPrivateKey, type Decrypted } from '../lib/crypto.ts';
   import { copyText, formatBytes } from '../lib/format.ts';
+  import { nextPaint } from '../lib/paint.ts';
   import ErrorMessage from './ErrorMessage.svelte';
 
   let { ciphertext, opensWith }: { ciphertext: Uint8Array; opensWith: { password: boolean; key: boolean } } = $props();
@@ -49,6 +50,9 @@
         });
         secret = { privateKeys: [key] };
       }
+      // Show "Decrypting…" before the work blocks the page.
+      await tick();
+      await nextPaint();
       result = await decrypt(ciphertext, secret);
       if (result.kind === 'file') {
         fileUrlObject = URL.createObjectURL(new Blob([result.data as BlobPart], { type: 'application/octet-stream' }));

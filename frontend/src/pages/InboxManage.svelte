@@ -2,7 +2,7 @@
   // The owner's view of an upload link: what arrived, opening it with the
   // private key (which stays in this page), deleting, revoking. Decrypted
   // content is shown as text or offered as a file, never rendered as HTML.
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import type { PrivateKey } from 'openpgp';
   import {
     ApiError,
@@ -20,6 +20,7 @@
   import { matchesSum } from '../lib/checksum.ts';
   import { cannotDelete, deleteNote, keptUntil, storageByName } from '../lib/storage.ts';
   import { copyText, formatBytes, formatDate } from '../lib/format.ts';
+  import { nextPaint } from '../lib/paint.ts';
   import CopyField from '../components/CopyField.svelte';
   import ErrorMessage from '../components/ErrorMessage.svelte';
 
@@ -128,6 +129,9 @@
     try {
       const ct = await fetchChecked(f);
       busyStep = 'decrypting';
+      // Show "Decrypting…" before the work blocks the page.
+      await tick();
+      await nextPaint();
       const result = await decrypt(ct, { privateKeys: [privateKey] });
       const url =
         result.kind === 'file'
